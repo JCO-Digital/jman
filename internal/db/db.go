@@ -944,7 +944,12 @@ func initAPISchema() error {
 				// or "default" when neither is set). NULL means unknown: the
 				// agent is too old to report it.
 				"auto_update_core": "TEXT",
-				"updated_at":       "DATETIME DEFAULT CURRENT_TIMESTAMP",
+				// The WP_ENVIRONMENT_TYPE set in wp-config.php ("" when it
+				// isn't); NULL means unknown. wp_environment_computed is set
+				// when it's set to an expression jman doesn't change.
+				"wp_environment_type":     "TEXT",
+				"wp_environment_computed": "BOOLEAN DEFAULT 0",
+				"updated_at":              "DATETIME DEFAULT CURRENT_TIMESTAMP",
 			},
 		},
 		{

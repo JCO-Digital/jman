@@ -62,6 +62,10 @@ type AppConfig struct {
 	// RefreshDisabled turns off jman-api's in-process data-refresh scheduler
 	// (the in-process replacement for the external `jman fetch` cron job).
 	RefreshDisabled bool `toml:"refreshDisabled" mapstructure:"refreshDisabled"`
+	// WPEnvironmentSyncDisabled stops jman-api from setting sites'
+	// WP_ENVIRONMENT_TYPE to match their environment (see
+	// docs/site-environments-tiers.md).
+	WPEnvironmentSyncDisabled bool `toml:"wpEnvironmentSyncDisabled" mapstructure:"wpEnvironmentSyncDisabled"`
 	// RefreshFastInterval/RefreshSlowInterval are the tick intervals, in
 	// minutes, for the refresh scheduler's cheap (servers/sites) and
 	// expensive (plugins/vulnerabilities/core versions) work respectively.
@@ -286,6 +290,7 @@ func loadConfig() error {
 	viper.SetDefault("updateLog", "")
 	viper.SetDefault("monitorDisabled", false)
 	viper.SetDefault("refreshDisabled", false)
+	viper.SetDefault("wpEnvironmentSyncDisabled", false)
 	viper.SetDefault("refreshFastInterval", 5)
 	viper.SetDefault("refreshSlowInterval", 30)
 	viper.SetDefault("cvssThreshold", 7.0)

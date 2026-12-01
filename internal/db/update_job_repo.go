@@ -83,6 +83,25 @@ func LatestUpdateJobBy(createdBy string) (*models.UpdateJob, error) {
 	return &jobs[0], nil
 }
 
+// LatestSiteUpdateJob returns the most recently created job of a kind on a
+// site, or nil if there is none.
+func LatestSiteUpdateJob(siteID, kind string) (*models.UpdateJob, error) {
+	db := GetAPIDB()
+	if db == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
+
+	rows, err := db.Query(`SELECT `+updateJobColumns+` FROM plugin_update_jobs WHERE site_id = ? AND kind = ? ORDER BY id DESC LIMIT 1`, siteID, kind)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the latest %s job of site %s: %w", kind, siteID, err)
+	}
+	jobs, err := scanUpdateJobs(rows)
+	if err != nil || len(jobs) == 0 {
+		return nil, err
+	}
+	return &jobs[0], nil
+}
+
 // ListUpdateJobs returns every queued or running job plus those that
 // finished at or after finishedSince, oldest first. As a list, the jobs
 // have their text diff's summary but not the diff, and HasOutput but not

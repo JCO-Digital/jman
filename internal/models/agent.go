@@ -39,7 +39,14 @@ type SiteWpFlags struct {
 	// updates off), "default" (minor only), or "" if unknown (an older
 	// agent that doesn't report it).
 	AutoUpdateCore string `json:"auto_update_core"`
-	UpdatedAt      string `json:"updated_at"`
+	// WPEnvironmentType is the WP_ENVIRONMENT_TYPE constant set in
+	// wp-config.php: "" when it isn't set there, nil when unknown (an older
+	// agent, or a site not on an agent). WPEnvironmentComputed is set when
+	// it's set to something other than a plain string (e.g. from getenv),
+	// which jman doesn't change.
+	WPEnvironmentType     *string `json:"wp_environment_type"`
+	WPEnvironmentComputed bool    `json:"wp_environment_computed,omitempty"`
+	UpdatedAt             string  `json:"updated_at"`
 }
 
 // AgentManifestSite is a single site entry returned to jman-agent by the
@@ -177,6 +184,11 @@ type AgentReportSite struct {
 	IsMultisite      *bool   `json:"is_multisite"`
 	DisallowFileMods *bool   `json:"disallow_file_mods"`
 	AutoUpdateCore   *string `json:"auto_update_core,omitempty"` // see SiteWpFlags.AutoUpdateCore
+	// WPEnvironmentType and WPEnvironmentComputed are the
+	// WP_ENVIRONMENT_TYPE found in wp-config.php (see SiteWpFlags). Older
+	// agents don't send them.
+	WPEnvironmentType     *string `json:"wp_environment_type,omitempty"`
+	WPEnvironmentComputed *bool   `json:"wp_environment_computed,omitempty"`
 	// WPData is set on cycles where the agent collected the site's
 	// WordPress data (about every WPDataIntervalMinutes).
 	WPData        *AgentWPData         `json:"wp_data,omitempty"`

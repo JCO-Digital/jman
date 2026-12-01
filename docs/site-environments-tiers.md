@@ -84,3 +84,49 @@ policy: production sites below Standard (`site.Tier < models.TierStandard`)
 update to the latest WordPress version every night, as staging and
 development sites do (`models.DefaultCoreUpdatePolicy`; see "Nightly core
 updates" in `README_API.md`).
+
+## WP_ENVIRONMENT_TYPE
+
+jman sets each WordPress site's `WP_ENVIRONMENT_TYPE` in `wp-config.php`
+to match its environment (`models.WPEnvironmentTypeFor`):
+
+| Environment | `WP_ENVIRONMENT_TYPE` |
+| --- | --- |
+| production | `production` |
+| staging | `staging` |
+| development | `development` |
+| archived | `staging` (WordPress has no archived type) |
+| unclassified | left alone |
+
+WordPress treats an unset or unknown value as `production`, so a
+production site whose `wp-config.php` doesn't set it is left as it is.
+`WP_DEBUG` isn't touched: WordPress turns it on for `development` only
+when `wp-config.php` doesn't define it, and SpinupWP's does.
+
+**jman-agent reads, a job writes.** The agent reports the value in
+`wp-config.php` with the other wp-config flags (`wp_flags.wp_environment_type`
+in `GET /api/sites`: `""` when unset, `null` when unknown). A value set by
+an expression (`getenv(…)`, or one define per branch of an `if`) is
+reported as `wp_environment_computed` and never changed. When the value
+doesn't match, jman-api queues a `wp_environment` job
+(`internal/updatejobs/wp_environment.go`), which runs
+`wp config set WP_ENVIRONMENT_TYPE <type> --type=constant` over SSH, checks
+that `wp_get_environment_type()` now returns it (otherwise it's probably
+defined somewhere else too, and the job fails), stores the value and writes
+a `config` ledger entry.
+
+- **On a change.** Setting a site's environment (`PATCH
+  /sites/{id}/environment`, or the inventory edit) queues the job at high
+  priority straight away, unless the stored value already matches. This
+  also covers sites without an agent.
+- **On drift.** An agent report that doesn't match queues it at low
+  priority, as `environment-sync`. That catches a staging site cloned
+  from production, and sites the auto-classifier sorted. It isn't queued
+  again while one for the same value is queued or running, for an hour
+  after one finished (the report may predate it), or for a day after one
+  failed.
+
+The jobs show in the job list and on the site's update history. Like any
+`wp-config.php` change, the agent's next file scan reports it as a
+`config-change` finding. `wpEnvironmentSyncDisabled = true` in jman-api's
+`config.toml` turns the sync off.

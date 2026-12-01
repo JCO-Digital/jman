@@ -280,6 +280,12 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 				...describeFileMods(job, site),
 			};
 		}
+		if (job.kind === "wp_environment") {
+			return {
+				title: `WP environment · ${site}`,
+				...describeWPEnvironment(job, site),
+			};
+		}
 		if (job.kind === "core") {
 			return {
 				title: `WordPress core · ${site}`,
@@ -478,6 +484,41 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 		}
 		return {
 			message: `Installed ${file} on ${siteName}.`,
+			type: "success",
+		};
+	}
+
+	function describeWPEnvironment(
+		job: JobOfKind<"wp_environment">,
+		siteName: string,
+	): { message: string; type: NotificationType } {
+		const type = job.payload.type;
+		switch (job.status) {
+			case "queued":
+				return {
+					message: `Queued: setting WP_ENVIRONMENT_TYPE to ${type} on ${siteName}.`,
+					type: "running",
+				};
+			case "running":
+				return {
+					message: `Setting WP_ENVIRONMENT_TYPE to ${type} on ${siteName}…`,
+					type: "running",
+				};
+			case "interrupted":
+				return {
+					message: `Setting WP_ENVIRONMENT_TYPE on ${siteName} was interrupted by a jman-api restart. Check its wp-config.php.`,
+					type: "error",
+				};
+		}
+		const r = job.results[0];
+		if (job.status === "failed" || r?.status === "failed") {
+			return {
+				message: `Failed to set WP_ENVIRONMENT_TYPE on ${siteName}: ${truncate(r?.error || job.error || "Unknown error")}`,
+				type: "error",
+			};
+		}
+		return {
+			message: `WP_ENVIRONMENT_TYPE set to ${type} on ${siteName}.`,
 			type: "success",
 		};
 	}

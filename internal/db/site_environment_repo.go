@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"fmt"
 
 	"github.com/JCO-Digital/jman/internal/models"
@@ -43,6 +44,24 @@ func ClearSiteEnvironment(siteID string) error {
 	}
 
 	return nil
+}
+
+// GetSiteEnvironment returns a site's environment classification, or ""
+// if it has none.
+func GetSiteEnvironment(siteID string) (string, error) {
+	db := GetInventoryDB()
+	if db == nil {
+		return "", fmt.Errorf("database not initialized")
+	}
+	var env string
+	err := db.QueryRow(`SELECT environment FROM site_environment WHERE site_id = ?`, siteID).Scan(&env)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to get environment for site %s: %w", siteID, err)
+	}
+	return env, nil
 }
 
 // GetAllSiteEnvironments returns a map of site UUID to environment for every classified site.

@@ -240,6 +240,8 @@ func collectAndReport(ctx context.Context, client *Client, cfg Config, version s
 					siteReport.IsMultisite = &flags.IsMultisite
 					siteReport.DisallowFileMods = &flags.DisallowFileMods
 					siteReport.AutoUpdateCore = &flags.AutoUpdateCore
+					siteReport.WPEnvironmentType = &flags.EnvironmentType
+					siteReport.WPEnvironmentComputed = &flags.EnvironmentComputed
 				}
 			}
 		}

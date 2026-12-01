@@ -31,6 +31,9 @@ const (
 	// UpdateJobKindFileMods sets DISALLOW_FILE_MODS in the site's
 	// wp-config.php.
 	UpdateJobKindFileMods = "file_mods"
+	// UpdateJobKindWPEnvironment sets WP_ENVIRONMENT_TYPE in the site's
+	// wp-config.php.
+	UpdateJobKindWPEnvironment = "wp_environment"
 )
 
 // IsPluginActionKind reports whether kind is one of the plugin management
@@ -139,7 +142,8 @@ const (
 // activating, deactivating, deleting or uninstalling a set of plugins,
 // installing one plugin (Kind "install"), creating or deleting a
 // WordPress user, writing a file into mu-plugins (Kind "mu_install"), or
-// setting DISALLOW_FILE_MODS (Kind "file_mods"). What to change is in Payload, whose type depends on Kind
+// setting DISALLOW_FILE_MODS (Kind "file_mods") or WP_ENVIRONMENT_TYPE
+// (Kind "wp_environment"). What to change is in Payload, whose type depends on Kind
 // (see the *Payload types).
 type UpdateJob struct {
 	ID      int64           `json:"id"`
@@ -278,6 +282,13 @@ type FileModsPayload struct {
 	// Disallow is the value DISALLOW_FILE_MODS is set to: true stops
 	// plugin, theme and core changes from wp-admin.
 	Disallow bool `json:"disallow"`
+}
+
+// WPEnvironmentPayload is the payload of wp_environment jobs.
+type WPEnvironmentPayload struct {
+	// Type is the value WP_ENVIRONMENT_TYPE is set to (see
+	// ValidWPEnvironmentType).
+	Type string `json:"type"`
 }
 
 // MuPluginBojaco is the bojaco mu-plugin's file name in mu-plugins.
