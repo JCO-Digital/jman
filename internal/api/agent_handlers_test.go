@@ -244,3 +244,102 @@ func TestAgentToken_VerificationAndUpgrade(t *testing.T) {
 		t.Errorf("unexpected claims on second verify: %+v", secondVerifyClaims)
 	}
 }
+
+// A WP_ENVIRONMENT_TYPE that doesn't match the site's environment is
+// stored and a job queued to set it; a matching one queues nothing.
+func TestAgentReportHandler_WPEnvironment(t *testing.T) {
+	setupAgentTest(t)
+	serverUUID := utils.SpinupWPServerUUID(5)
+	if err := db.SaveManagedServer(models.ManagedServer{ID: serverUUID, Name: "server-5", Provider: "spinupwp", SSHPort: 22}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int{301, 302} {
+		if err := db.SaveManagedSite(models.ManagedSite{
+			ID: utils.SpinupWPSiteUUID(id), ServerID: &serverUUID, Provider: "spinupwp", ProviderSiteID: fmt.Sprint(id),
+			Domain: fmt.Sprintf("site%d.example.com", id), Environment: models.SiteEnvironmentProduction,
+			IsWordpress: true, CanWPCLI: true, SSHUser: "user", Status: "deployed",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	staging, production := utils.SpinupWPSiteUUID(301), utils.SpinupWPSiteUUID(302)
+	// The classification wins over the inventory's environment.
+	if err := db.SetSiteEnvironment(staging, "staging", "test"); err != nil {
+		t.Fatal(err)
+	}
+
+	no, prod, unset := false, "production", ""
+	report := models.AgentReport{Sites: []models.AgentReportSite{
+		{SiteID: staging, IsMultisite: &no, DisallowFileMods: &no, WPEnvironmentType: &prod, WPEnvironmentComputed: &no},
+		{SiteID: production, IsMultisite: &no, DisallowFileMods: &no, WPEnvironmentType: &unset, WPEnvironmentComputed: &no},
+	}}
+	body, _ := json.Marshal(report)
+	req := httptest.NewRequest("POST", "/api/agent/report", bytes.NewBuffer(body))
+	req = req.WithContext(contextWithAgentClaims(context.Background(), &AgentClaims{TokenID: 1, ServerID: serverUUID}))
+	w := httptest.NewRecorder()
+	AgentReportHandler(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+
+	flags, err := db.GetSiteWpFlags(staging)
+	if err != nil || flags == nil || flags.WPEnvironmentType == nil || *flags.WPEnvironmentType != "production" {
+		t.Errorf("stored flags = %+v, %v", flags, err)
+	}
+	job, err := db.LatestSiteUpdateJob(staging, models.UpdateJobKindWPEnvironment)
+	if err != nil || job == nil || !strings.Contains(string(job.Payload), `"staging"`) || job.Priority != models.UpdateJobPriorityLow {
+		t.Errorf("staging site job = %+v, %v", job, err)
+	}
+	if job, err := db.LatestSiteUpdateJob(production, models.UpdateJobKindWPEnvironment); err != nil || job != nil {
+		t.Errorf("production site job = %+v, %v", job, err)
+	}
+}
+
+// Changing a site's environment queues a high-priority job; saving it
+// again with the same environment queues nothing more.
+func TestSetSiteEnvironment_QueuesWPEnvironment(t *testing.T) {
+	setupAgentTest(t)
+	siteID := utils.SpinupWPSiteUUID(401)
+	if err := db.SaveManagedSite(models.ManagedSite{
+		ID: siteID, Provider: "manual", Domain: "env.example.com", Environment: models.SiteEnvironmentProduction,
+		IsWordpress: true, CanWPCLI: true, SSHUser: "user", Status: "active",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	countJobs := func() int {
+		jobs, err := db.ListUpdateJobs(time.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, j := range jobs {
+			if j.Kind == models.UpdateJobKindWPEnvironment && j.SiteID == siteID {
+				n++
+			}
+		}
+		return n
+	}
+
+	// The inventory edit with the environment it already has.
+	ctx := contextWithClaims(context.Background(), &AuthClaims{Username: "admin", Level: config.LevelEdit})
+	req := httptest.NewRequest("PUT", "/api/sites/"+siteID, strings.NewReader(`{"environment":"production"}`)).WithContext(ctx)
+	req.SetPathValue("id", siteID)
+	w := httptest.NewRecorder()
+	UpdateSiteHandler(w, req)
+	if w.Code != http.StatusOK || countJobs() != 0 {
+		t.Fatalf("unchanged edit: status %d, %d jobs", w.Code, countJobs())
+	}
+
+	if w := callSiteHandler(t, SetSiteEnvironmentHandler, "PATCH", siteID, `{"environment":"archived"}`); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	job, err := db.LatestSiteUpdateJob(siteID, models.UpdateJobKindWPEnvironment)
+	if err != nil || job == nil || !strings.Contains(string(job.Payload), `"staging"`) || job.Priority != models.UpdateJobPriorityHigh || job.CreatedBy != "admin" {
+		t.Fatalf("job = %+v, %v", job, err)
+	}
+
+	callSiteHandler(t, SetSiteEnvironmentHandler, "PATCH", siteID, `{"environment":"archived"}`)
+	if n := countJobs(); n != 1 {
+		t.Errorf("%d jobs after setting the same environment again", n)
+	}
+}

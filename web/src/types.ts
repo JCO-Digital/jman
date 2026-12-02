@@ -113,6 +113,13 @@ export interface SiteWpFlags {
 	is_multisite: boolean;
 	disallow_file_mods: boolean;
 	auto_update_core: AutoUpdateCore;
+	/**
+	 * WP_ENVIRONMENT_TYPE as set in wp-config.php: "" when it isn't set
+	 * there, null when unknown (no agent reports it).
+	 */
+	wp_environment_type: string | null;
+	/** Set by an expression (e.g. getenv), which jman doesn't change. */
+	wp_environment_computed?: boolean;
 	updated_at: string;
 }
 
@@ -824,7 +831,8 @@ export type UpdateJobKind =
 	| "install"
 	| UserJobKind
 	| "mu_install"
-	| "file_mods";
+	| "file_mods"
+	| "wp_environment";
 
 /** Job kinds that create or delete a WordPress user. */
 export type UserJobKind = "user_create" | "user_delete";
@@ -933,6 +941,11 @@ export interface MuInstallJobPayload {
 }
 
 /** Payload of jobs that set DISALLOW_FILE_MODS in wp-config.php. */
+export interface WPEnvironmentJobPayload {
+	/** The value WP_ENVIRONMENT_TYPE is set to. */
+	type: string;
+}
+
 export interface FileModsJobPayload {
 	/** True stops plugin, theme and core changes from wp-admin. */
 	disallow: boolean;
@@ -962,14 +975,15 @@ export type UpdateJobPayload =
 	| { kind: "user_create"; payload: UserCreateJobPayload }
 	| { kind: "user_delete"; payload: UserDeleteJobPayload }
 	| { kind: "mu_install"; payload: MuInstallJobPayload }
-	| { kind: "file_mods"; payload: FileModsJobPayload };
+	| { kind: "file_mods"; payload: FileModsJobPayload }
+	| { kind: "wp_environment"; payload: WPEnvironmentJobPayload };
 
 /**
  * A background change on one site: `wp plugin update` for one or more
  * plugins (kind "plugins"), `wp core update`, activating, deactivating,
  * deleting or uninstalling plugins, installing one plugin, creating or
  * deleting a WordPress user, writing a file into mu-plugins, or setting
- * DISALLOW_FILE_MODS.
+ * DISALLOW_FILE_MODS or WP_ENVIRONMENT_TYPE.
  */
 /** A text diff's state: the check runs on after the job has finished. */
 export type TextDiffStatus = "running" | "done" | "interrupted";

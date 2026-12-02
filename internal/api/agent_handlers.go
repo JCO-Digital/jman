@@ -13,6 +13,7 @@ import (
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/sitestate"
+	"github.com/JCO-Digital/jman/internal/updatejobs"
 	"github.com/JCO-Digital/jman/internal/verb"
 )
 
@@ -83,6 +84,35 @@ func AgentManifestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	WriteJSON(w, http.StatusOK, manifest)
+}
+
+// maxWPEnvironmentTypeLen bounds the WP_ENVIRONMENT_TYPE an agent may
+// report; longer values are stored cut short.
+const maxWPEnvironmentTypeLen = 64
+
+// applyAgentWPEnvironment stores the WP_ENVIRONMENT_TYPE jman-agent found
+// in a site's wp-config.php and, if it doesn't match the site's
+// environment, queues a job that sets it. environments are the sites'
+// environment classifications.
+func applyAgentWPEnvironment(site models.ManagedSite, environments map[string]string, report models.AgentReportSite) {
+	current := *report.WPEnvironmentType
+	if len(current) > maxWPEnvironmentTypeLen {
+		current = current[:maxWPEnvironmentTypeLen]
+	}
+	computed := report.WPEnvironmentComputed != nil && *report.WPEnvironmentComputed
+	if computed {
+		current = ""
+	}
+	if err := db.SetSiteWPEnvironment(site.ID, current, computed); err != nil {
+		verb.LogPrintf(verb.Normal, "Failed to set WP_ENVIRONMENT_TYPE for site %s: %v", site.ID, err)
+	}
+	env := site.Environment
+	if classified, ok := environments[site.ID]; ok {
+		env = models.SiteEnvironmentType(classified)
+	}
+	if _, err := updatejobs.SyncWPEnvironment(site, env, &current, computed, updatejobs.WPEnvironmentSyncCreatedBy, false); err != nil {
+		verb.LogPrintf(verb.Normal, "Failed to queue a WP_ENVIRONMENT_TYPE change for %s: %v", site.Domain, err)
+	}
 }
 
 // maxAgentPlugins bounds the plugin list an agent may report for one site.
@@ -187,9 +217,13 @@ func AgentReportHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allowedSiteIDs := make(map[string]bool, len(serverSites))
+	sitesByID := make(map[string]models.ManagedSite, len(serverSites))
 	for _, site := range serverSites {
 		allowedSiteIDs[site.ID] = true
+		sitesByID[site.ID] = site
 	}
+	// Loaded when a site reports its WP_ENVIRONMENT_TYPE.
+	var environments map[string]string
 
 	measuredAt := time.Now().UTC()
 	if report.CollectedAt != "" {
@@ -228,6 +262,14 @@ func AgentReportHandler(w http.ResponseWriter, r *http.Request) {
 			}
 			if err := db.SetSiteWpFlags(siteReport.SiteID, isMultisite, disallowFileMods, autoUpdateCore); err != nil {
 				verb.LogPrintf(verb.Normal, "Failed to set wp flags for site %s: %v", siteReport.SiteID, err)
+			} else if siteReport.WPEnvironmentType != nil {
+				if environments == nil {
+					if environments, err = db.GetAllSiteEnvironments(); err != nil {
+						verb.LogPrintf(verb.Normal, "Failed to load site environments: %v", err)
+						environments = map[string]string{}
+					}
+				}
+				applyAgentWPEnvironment(sitesByID[siteReport.SiteID], environments, siteReport)
 			}
 		}
 

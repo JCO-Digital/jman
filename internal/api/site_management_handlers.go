@@ -282,6 +282,7 @@ func UpdateSiteHandler(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
+	previousEnv := classifiedEnvironment(*site)
 
 	if req.Domain != "" {
 		site.Domain = strings.TrimSpace(req.Domain)
@@ -338,6 +339,8 @@ func UpdateSiteHandler(w http.ResponseWriter, r *http.Request) {
 	if req.Environment != "" {
 		if err := db.SetSiteEnvironment(site.ID, string(site.Environment), getUsername(r)); err != nil {
 			verb.LogPrintf(verb.Normal, "UpdateSiteHandler environment error: %v", err)
+		} else {
+			syncWPEnvironmentNow(site.ID, previousEnv, getUsername(r))
 		}
 	}
 

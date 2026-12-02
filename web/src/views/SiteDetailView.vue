@@ -255,7 +255,9 @@ function formatConfigChange(data: any): string {
 	let txt =
 		data.action === "file_mods"
 			? `Set DISALLOW_FILE_MODS to ${data.disallow_file_mods}`
-			: `Changed ${data.action}`;
+			: data.action === "wp_environment"
+				? `Set WP_ENVIRONMENT_TYPE to ${data.wp_environment_type}`
+				: `Changed ${data.action}`;
 	if (data.error) txt += `\n[Error: ${data.error}]`;
 	return txt;
 }
@@ -764,6 +766,33 @@ const wpDataSource = computed(() => {
 	return text;
 });
 
+// The WP_ENVIRONMENT_TYPE a site of each environment gets; WordPress has
+// no archived type. Unclassified sites are left alone.
+const wpEnvironmentFor: Record<string, string> = {
+	production: "production",
+	staging: "staging",
+	archived: "staging",
+	development: "development",
+};
+const wpEnvironmentTypes = ["production", "staging", "development", "local"];
+
+// The site's WP_ENVIRONMENT_TYPE from wp-config.php, and what jman sets it
+// to when it differs.
+const wpEnvironmentText = computed(() => {
+	const flags = site.value?.wp_flags;
+	if (!flags || flags.wp_environment_type == null) return "";
+	if (flags.wp_environment_computed) {
+		return "set by an expression in wp-config.php (not changed by jman)";
+	}
+	const value = flags.wp_environment_type;
+	const effective = wpEnvironmentTypes.includes(value) ? value : "production";
+	let text = value === "" ? "not set (production)" : value;
+	if (value !== "" && effective !== value) text += " (production)";
+	const want = wpEnvironmentFor[site.value?.environment ?? ""];
+	if (want && want !== effective) text += ` · jman is setting it to ${want}`;
+	return text;
+});
+
 const siteInfoItems = computed(() => {
 	if (!site.value) return [];
 	const items: InfoItem[] = [
@@ -817,6 +846,12 @@ const siteInfoItems = computed(() => {
 			label: "File Mods Allowed",
 			value: !site.value.wp_flags.disallow_file_mods ? "Yes" : "No",
 		});
+		if (wpEnvironmentText.value) {
+			items.push({
+				label: "WP Environment",
+				value: wpEnvironmentText.value,
+			});
+		}
 	}
 
 	if (site.value.database?.table_prefix) {

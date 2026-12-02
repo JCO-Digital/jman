@@ -356,6 +356,8 @@ These endpoints require at least **`basic`** level.
 Staging, development and archived sites can be linked to their production site, and production sites have a tier. `GET /sites` reports both: `production_site_id` on a linked site and `tier` (a tier id) on a production site. See [site-environments-tiers.md](site-environments-tiers.md).
 
 `GET /site-tiers` (Protected: `basic`): the tiers, lowest first, as `[{"id": 10, "name": "Basic"}, …]`.
+Setting a WordPress site's environment also queues a `wp_environment` job that sets its `WP_ENVIRONMENT_TYPE` (archived sites get `staging`), unless `wp_flags.wp_environment_type` already matches; jman-agent reports find drift the same way. See "WP_ENVIRONMENT_TYPE" in [site-environments-tiers.md](site-environments-tiers.md).
+
 `PUT /sites/{id}/tier` (Protected: `edit`): `{"tier": 30}` sets a production site's tier; `null` or `0` clears it. Unknown tiers and non-production sites get 400. It answers with the tier the site now reports and its default core update policy, `{"tier": 30, "core_update_default": "vuln_minor"}`; so does `PATCH /sites/{id}/environment`, since a site outside production reports no tier.
 `PUT /sites/{id}/production-site` (Protected: `edit`): `{"production_site_id": "<uuid>"}` links a staging, development or archived site to a production site, replacing any earlier link. Links don't chain: the parent must be production and not linked itself, and a site others are linked to can't be linked (400).
 `DELETE /sites/{id}/production-site` (Protected: `edit`): removes the link.

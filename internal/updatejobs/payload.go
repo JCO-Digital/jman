@@ -27,6 +27,8 @@ func checkPayload(job models.UpdateJob) error {
 		}
 	case job.Kind == models.UpdateJobKindFileMods:
 		_, err = models.DecodePayload[models.FileModsPayload](job)
+	case job.Kind == models.UpdateJobKindWPEnvironment:
+		_, err = models.DecodePayload[models.WPEnvironmentPayload](job)
 	default:
 		_, err = models.DecodePayload[models.PluginsPayload](job)
 	}
