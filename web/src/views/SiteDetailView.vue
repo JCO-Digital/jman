@@ -49,11 +49,13 @@ import {
 	blockedPluginUpdate,
 	corePolicyLabels,
 	formatBytes,
+	pluginPolicyLabels,
 	providerLabel,
 } from "../utils/format";
 import type {
 	CoreUpdatePolicy,
 	LedgerStatus,
+	PluginUpdatePolicy,
 	SiteUpdateLedgerEntry,
 } from "../types";
 import { BASE_URL, apiFetch } from "../utils/api";
@@ -588,6 +590,49 @@ const onCorePolicyChange = async () => {
 		);
 	} finally {
 		savingCorePolicy.value = false;
+	}
+};
+
+// The nightly plugin update policy, as the core one above.
+const pluginPolicyDraft = ref<PluginUpdatePolicy | "">("");
+watch(
+	() => site.value?.plugin_update_policy,
+	(policy) => {
+		pluginPolicyDraft.value = policy ?? "";
+	},
+	{ immediate: true },
+);
+const pluginDefaultPolicy = computed<PluginUpdatePolicy>(
+	() => site.value?.plugin_update_default ?? "vuln",
+);
+const savingPluginPolicy = ref(false);
+const pluginEffectivePolicy = computed<PluginUpdatePolicy>(
+	() => site.value?.plugin_update_policy ?? pluginDefaultPolicy.value,
+);
+const pluginPolicyOptions = Object.entries(pluginPolicyLabels) as [
+	PluginUpdatePolicy,
+	string,
+][];
+
+const onPluginPolicyChange = async () => {
+	if (!site.value) return;
+	const previous = site.value.plugin_update_policy ?? "";
+	savingPluginPolicy.value = true;
+	try {
+		await dataStore.setPluginUpdatePolicy(
+			site.value.id,
+			pluginPolicyDraft.value || null,
+		);
+		toast.addToast("Nightly plugin updates updated.", "success");
+	} catch (e) {
+		pluginPolicyDraft.value = previous;
+		toast.addToast(
+			"Failed to update nightly plugin updates: " +
+				(e instanceof Error ? e.message : String(e)),
+			"error",
+		);
+	} finally {
+		savingPluginPolicy.value = false;
 	}
 };
 
@@ -1794,6 +1839,56 @@ const unlinkOrganization = async () => {
 								</button>
 							</template>
 						</div>
+					</div>
+					<div class="info-item mb-4">
+						<label for="plugin-update-policy" class="label"
+							>Nightly Updates</label
+						>
+						<span class="value flex-row items-center gap-2">
+							<select
+								v-if="authStore.canEdit"
+								id="plugin-update-policy"
+								v-model="pluginPolicyDraft"
+								:disabled="savingPluginPolicy"
+								@change="onPluginPolicyChange"
+							>
+								<option value="">
+									Default:
+									{{
+										pluginPolicyLabels[pluginDefaultPolicy]
+									}}
+								</option>
+								<option
+									v-for="[
+										value,
+										label,
+									] in pluginPolicyOptions"
+									:key="value"
+									:value="value"
+								>
+									{{ label }}
+								</option>
+							</select>
+							<template v-else>
+								{{ pluginPolicyLabels[pluginEffectivePolicy] }}
+								<span
+									v-if="!site.plugin_update_policy"
+									class="text-muted"
+									>(default)</span
+								>
+							</template>
+						</span>
+						<p
+							v-if="
+								dataStore.nightlyCoreUpdates &&
+								!dataStore.nightlyCoreUpdates.plugins_enabled
+							"
+							class="text-muted"
+						>
+							Nightly plugin updates are off on this jman-api
+							(nightlyPluginUpdates), so this setting has no
+							effect until they're turned on.
+						</p>
 					</div>
 					<div class="table-container">
 						<table class="data-table">

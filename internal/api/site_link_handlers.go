@@ -102,10 +102,12 @@ func SetSiteTierHandler(w http.ResponseWriter, r *http.Request) {
 
 // siteTierState is what a change of a site's environment or tier returns:
 // the tier it now reports (0 for none, as GET /sites) and the default core
-// update policy that follows, so the UI needn't work either out itself.
+// and plugin update policies that follow, so the UI needn't work them out
+// itself.
 type siteTierState struct {
-	Tier              int                     `json:"tier,omitempty"`
-	CoreUpdateDefault models.CoreUpdatePolicy `json:"core_update_default"`
+	Tier                int                       `json:"tier,omitempty"`
+	CoreUpdateDefault   models.CoreUpdatePolicy   `json:"core_update_default"`
+	PluginUpdateDefault models.PluginUpdatePolicy `json:"plugin_update_default"`
 }
 
 // writeSiteTierState answers 200 with the site's siteTierState.
@@ -127,6 +129,7 @@ func writeSiteTierState(w http.ResponseWriter, siteID string) {
 		state.Tier = tiers[siteID]
 	}
 	state.CoreUpdateDefault = models.DefaultCoreUpdatePolicy(models.SiteEnvironmentType(env), state.Tier)
+	state.PluginUpdateDefault = models.DefaultPluginUpdatePolicy(models.SiteEnvironmentType(env), state.Tier)
 	WriteJSON(w, http.StatusOK, state)
 }
 
@@ -243,13 +246,37 @@ func DeleteSiteProductionLinkHandler(w http.ResponseWriter, r *http.Request) {
 // {"policy": "vuln_minor" | "minor" | "major"}. An empty or null policy
 // clears the override, so the default for its environment and tier applies.
 func SetSiteCoreUpdatePolicyHandler(w http.ResponseWriter, r *http.Request) {
+	setSitePolicy(w, r, "SetSiteCoreUpdatePolicyHandler",
+		func(p string) bool { return models.CoreUpdatePolicy(p).Valid() },
+		func(siteID, p, by string) error {
+			return db.SetSiteCoreUpdatePolicy(siteID, models.CoreUpdatePolicy(p), by)
+		},
+		db.ClearSiteCoreUpdatePolicy)
+}
+
+// SetSitePluginUpdatePolicyHandler sets a site's nightly plugin update
+// policy: {"policy": "none" | "vuln" | "all"}. An empty or null policy
+// clears the override, so the default applies.
+func SetSitePluginUpdatePolicyHandler(w http.ResponseWriter, r *http.Request) {
+	setSitePolicy(w, r, "SetSitePluginUpdatePolicyHandler",
+		func(p string) bool { return models.PluginUpdatePolicy(p).Valid() },
+		func(siteID, p, by string) error {
+			return db.SetSitePluginUpdatePolicy(siteID, models.PluginUpdatePolicy(p), by)
+		},
+		db.ClearSitePluginUpdatePolicy)
+}
+
+// setSitePolicy is the body of the policy override handlers: it reads
+// {"policy": "..."}, checks the site is in the inventory, and sets the
+// override, or clears it for an empty or null policy.
+func setSitePolicy(w http.ResponseWriter, r *http.Request, name string, valid func(string) bool, set func(siteID, policy, updatedBy string) error, clear func(siteID string) error) {
 	siteID, err := resolveSiteUUID(r.PathValue("id"))
 	if err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	var body struct {
-		Policy *models.CoreUpdatePolicy `json:"policy"`
+		Policy *string `json:"policy"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		WriteError(w, http.StatusBadRequest, "Invalid request body")
@@ -260,7 +287,7 @@ func SetSiteCoreUpdatePolicyHandler(w http.ResponseWriter, r *http.Request) {
 	// can outlive it.
 	ms, err := db.GetManagedSite(siteID)
 	if err != nil {
-		verb.LogPrintf(verb.Normal, "SetSiteCoreUpdatePolicyHandler: %v", err)
+		verb.LogPrintf(verb.Normal, "%s: %v", name, err)
 		WriteError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
@@ -270,32 +297,34 @@ func SetSiteCoreUpdatePolicyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if body.Policy == nil || *body.Policy == "" {
-		if err := db.ClearSiteCoreUpdatePolicy(siteID); err != nil {
-			verb.LogPrintf(verb.Normal, "SetSiteCoreUpdatePolicyHandler: %v", err)
+		if err := clear(siteID); err != nil {
+			verb.LogPrintf(verb.Normal, "%s: %v", name, err)
 			WriteError(w, http.StatusInternalServerError, "Internal server error")
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	if !body.Policy.Valid() {
+	if !valid(*body.Policy) {
 		WriteError(w, http.StatusBadRequest, fmt.Sprintf("Unknown policy: %q", *body.Policy))
 		return
 	}
-	if err := db.SetSiteCoreUpdatePolicy(siteID, *body.Policy, getUsername(r)); err != nil {
-		verb.LogPrintf(verb.Normal, "SetSiteCoreUpdatePolicyHandler: %v", err)
+	if err := set(siteID, *body.Policy, getUsername(r)); err != nil {
+		verb.LogPrintf(verb.Normal, "%s: %v", name, err)
 		WriteError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
 	w.WriteHeader(http.StatusOK)
 }
 
-// NightlyCoreUpdatesHandler reports whether the nightly core update runs
-// (nightlyCoreUpdates) and the hour it starts at, so the UI can say when
-// the sites' policies have no effect.
+// NightlyCoreUpdatesHandler reports whether the nightly core update
+// (nightlyCoreUpdates) and the nightly plugin update (nightlyPluginUpdates)
+// run and the hour they start at, so the UI can say when the sites'
+// policies have no effect.
 func NightlyCoreUpdatesHandler(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{
-		"enabled":    config.Cfg.NightlyCoreUpdates,
-		"start_hour": config.NightlyCoreUpdateStartHour(),
+		"enabled":         config.Cfg.NightlyCoreUpdates,
+		"plugins_enabled": config.Cfg.NightlyPluginUpdates,
+		"start_hour":      config.NightlyCoreUpdateStartHour(),
 	})
 }

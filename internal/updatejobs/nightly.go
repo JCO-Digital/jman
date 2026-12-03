@@ -17,15 +17,17 @@ import (
 	"github.com/JCO-Digital/jman/internal/slack"
 )
 
-// The nightly core update: once a night, every site gets the core update
-// its policy asks for (models.CoreUpdatePolicy): a minor update when its
+// The nightly updates: once a night, every site gets the core update its
+// policy asks for (models.CoreUpdatePolicy): a minor update when its
 // WordPress version has an open, unmuted core vulnerability exposure (the
 // default for most production sites), a minor update every night, or an
 // update to the latest version every night (the default for staging,
-// development and basic tier sites). It is off unless nightlyCoreUpdates
-// is set.
+// development and basic tier sites). In the same run its plugins get the
+// updates its plugin policy asks for (models.PluginUpdatePolicy; see
+// nightly_plugins.go). The core part is off unless nightlyCoreUpdates is
+// set, the plugin part unless nightlyPluginUpdates is.
 
-// NightlyCreatedBy is the CreatedBy of the nightly core update's jobs; the
+// NightlyCreatedBy is the CreatedBy of the nightly updates' jobs; the
 // update ledger and the job list show it as the user.
 const NightlyCreatedBy = "nightly"
 
@@ -75,25 +77,28 @@ var (
 	corePolicies      = db.GetEffectiveCoreUpdatePolicies
 	allUpdateLocks    = db.ListUpdateLocks
 	enqueueCore       = EnqueueCore
+	nightlyCoreOn     = func() bool { return config.Cfg.NightlyCoreUpdates }
+	nightlyPluginsOn  = func() bool { return config.Cfg.NightlyPluginUpdates }
 	getJob            = db.GetUpdateJob
 	sendNightlySlack  = func(msg string) error { return slack.SendMessage(msg, true) }
 	nightlyPollPeriod = nightlyPollInterval
 )
 
-// StartNightlyCore starts the nightly core update scheduler, if
-// nightlyCoreUpdates is on.
-func StartNightlyCore(ctx context.Context) {
-	if !config.Cfg.NightlyCoreUpdates {
-		log.Println("Nightly core updates are off (nightlyCoreUpdates)")
+// StartNightly starts the nightly update scheduler, if nightlyCoreUpdates
+// or nightlyPluginUpdates is on.
+func StartNightly(ctx context.Context) {
+	core, plugins := nightlyCoreOn(), nightlyPluginsOn()
+	if !core && !plugins {
+		log.Println("Nightly updates are off (nightlyCoreUpdates, nightlyPluginUpdates)")
 		return
 	}
 	hour := config.NightlyCoreUpdateStartHour()
-	log.Printf("Nightly core updates start at %02d:00 (server time)", hour)
+	log.Printf("Nightly updates (core: %v, plugins: %v) start at %02d:00 (server time)", core, plugins, hour)
 	go func() {
 		ticker := time.NewTicker(nightlyCheckInterval)
 		defer ticker.Stop()
 		for {
-			runNightlyCoreIfDue(ctx, hour)
+			runNightlyIfDue(ctx, hour)
 			select {
 			case <-ticker.C:
 			case <-ctx.Done():
@@ -114,22 +119,74 @@ func nightlyWindowStart(now time.Time, hour int) (time.Time, bool) {
 	return start, now.Sub(start) < nightlyWindow
 }
 
-// runNightlyCoreIfDue runs the nightly core update if now is in tonight's
-// window and it hasn't queued jobs since the window started.
-func runNightlyCoreIfDue(ctx context.Context, hour int) {
+// runNightlyIfDue runs the nightly updates if now is in tonight's window
+// and they haven't queued jobs since the window started.
+func runNightlyIfDue(ctx context.Context, hour int) {
 	start, ok := nightlyWindowStart(nightlyNow(), hour)
 	if !ok {
 		return
 	}
 	last, err := latestNightlyJob()
 	if err != nil {
-		log.Printf("Nightly core update: %v", err)
+		log.Printf("Nightly update: %v", err)
 		return
 	}
 	if last != nil && !last.CreatedAt.Before(start) {
 		return
 	}
-	runNightlyCore(ctx)
+	runNightly(ctx)
+}
+
+// runNightly queues tonight's core and plugin updates (those that are on),
+// waits for them and posts a Slack summary of each.
+func runNightly(ctx context.Context) {
+	exposures, err := openExposures()
+	if err != nil {
+		log.Printf("Nightly update: %v", err)
+		return
+	}
+	mutes, err := openMutes()
+	if err != nil {
+		log.Printf("Nightly update: %v", err)
+		return
+	}
+	locks, err := allUpdateLocks()
+	if err != nil {
+		log.Printf("Nightly update: %v", err)
+		return
+	}
+	// Only sites jman can run WP-CLI on; a removed site's cached data would
+	// otherwise fail every night. Without the site list, all are tried.
+	names := siteNames()
+
+	var ids []int64
+	if nightlyCoreOn() {
+		ids = append(ids, queueNightlyCore(exposures, mutes, locks, names)...)
+	}
+	if nightlyPluginsOn() {
+		ids = append(ids, queueNightlyPlugins(exposures, mutes, locks, names)...)
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	jobs := waitForJobs(ctx, ids)
+	var coreJobs, pluginJobs []models.UpdateJob
+	for _, job := range jobs {
+		if job.Kind == models.UpdateJobKindCore {
+			coreJobs = append(coreJobs, job)
+		} else {
+			pluginJobs = append(pluginJobs, job)
+		}
+	}
+	for _, msg := range []string{nightlySummary(coreJobs, names), nightlyPluginSummary(pluginJobs, names)} {
+		if msg == "" {
+			continue
+		}
+		if err := sendNightlySlack(msg); err != nil {
+			log.Printf("Nightly update: failed to send the Slack summary: %v", err)
+		}
+	}
 }
 
 // nightlyCandidate is a site the nightly core update updates, and to
@@ -189,33 +246,18 @@ func nightlyCoreCandidates(exposures []models.VulnExposure, mutes []models.VulnM
 	return out
 }
 
-// runNightlyCore queues tonight's core updates, waits for them and posts
-// the Slack summary.
-func runNightlyCore(ctx context.Context) {
-	exposures, err := openExposures()
-	if err != nil {
-		log.Printf("Nightly core update: %v", err)
-		return
-	}
-	mutes, err := openMutes()
-	if err != nil {
-		log.Printf("Nightly core update: %v", err)
-		return
-	}
+// queueNightlyCore queues tonight's core updates and returns their job
+// IDs.
+func queueNightlyCore(exposures []models.VulnExposure, mutes []models.VulnMute, locks []models.UpdateLock, names map[string]string) []int64 {
 	cores, err := allSiteCore()
 	if err != nil {
 		log.Printf("Nightly core update: %v", err)
-		return
+		return nil
 	}
 	policies, err := corePolicies()
 	if err != nil {
 		log.Printf("Nightly core update: %v", err)
-		return
-	}
-	locks, err := allUpdateLocks()
-	if err != nil {
-		log.Printf("Nightly core update: %v", err)
-		return
+		return nil
 	}
 	coreLocked := map[string]bool{}
 	for _, l := range locks {
@@ -225,9 +267,6 @@ func runNightlyCore(ctx context.Context) {
 		}
 	}
 
-	// Only sites jman can run WP-CLI on; a removed site's cached core would
-	// otherwise fail every night. Without the site list, all are tried.
-	names := siteNames()
 	var ids []int64
 	for _, c := range nightlyCoreCandidates(exposures, mutes, cores, policies, coreLocked) {
 		if names != nil && names[c.SiteID] == "" {
@@ -246,17 +285,10 @@ func runNightlyCore(ctx context.Context) {
 			ids = append(ids, job.ID)
 		}
 	}
-	if len(ids) == 0 {
-		return
+	if len(ids) > 0 {
+		log.Printf("Nightly core update: queued %d core update(s)", len(ids))
 	}
-	log.Printf("Nightly core update: queued %d core update(s)", len(ids))
-
-	jobs := waitForJobs(ctx, ids)
-	if msg := nightlySummary(jobs, names); msg != "" {
-		if err := sendNightlySlack(msg); err != nil {
-			log.Printf("Nightly core update: failed to send the Slack summary: %v", err)
-		}
-	}
+	return ids
 }
 
 // waitForJobs polls the jobs until all have finished, nightlyMaxWait has
@@ -292,7 +324,7 @@ func waitForJobs(ctx context.Context, ids []int64) []models.UpdateJob {
 var siteNames = func() map[string]string {
 	sites, err := cache.GetFastSiteList()
 	if err != nil {
-		log.Printf("Nightly core update: failed to get the site list: %v", err)
+		log.Printf("Nightly update: failed to get the site list: %v", err)
 		return nil
 	}
 	names := make(map[string]string, len(sites))

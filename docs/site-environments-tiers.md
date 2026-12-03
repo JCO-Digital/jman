@@ -82,8 +82,10 @@ Tiers are a label and a filter (the sites list's Tier column and filter,
 the site detail badge), and they set a site's default nightly core update
 policy: production sites below Standard (`site.Tier < models.TierStandard`)
 update to the latest WordPress version every night, as staging and
-development sites do (`models.DefaultCoreUpdatePolicy`; see "Nightly core
-updates" in `README_API.md`).
+development sites do (`models.DefaultCoreUpdatePolicy`; see "Nightly
+updates" in `README_API.md`). The nightly plugin update policy defaults to
+updating vulnerable plugins on every site for now
+(`models.DefaultPluginUpdatePolicy`).
 
 ## WP_ENVIRONMENT_TYPE
 

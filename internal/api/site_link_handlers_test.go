@@ -216,17 +216,17 @@ func TestSiteCoreUpdatePolicy(t *testing.T) {
 	// A basic tier production site updates to the latest version nightly;
 	// the tier change returns the new default.
 	w := callSiteHandler(t, SetSiteTierHandler, "PUT", linkProdID, `{"tier":10}`)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"tier":10,"core_update_default":"major"}` {
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"tier":10,"core_update_default":"major","plugin_update_default":"vuln"}` {
 		t.Fatalf("set tier: got %d %s", w.Code, w.Body.String())
 	}
 	// Moved to archived, the site reports no tier and the archived default;
 	// back in production, its stored tier again.
 	w = callSiteHandler(t, SetSiteEnvironmentHandler, "PATCH", linkProdID, `{"environment":"archived"}`)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"core_update_default":"vuln_minor"}` {
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"core_update_default":"vuln_minor","plugin_update_default":"vuln"}` {
 		t.Errorf("archive: got %d %s", w.Code, w.Body.String())
 	}
 	w = callSiteHandler(t, SetSiteEnvironmentHandler, "PATCH", linkProdID, `{"environment":"production"}`)
-	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"tier":10,"core_update_default":"major"}` {
+	if w.Code != http.StatusOK || strings.TrimSpace(w.Body.String()) != `{"tier":10,"core_update_default":"major","plugin_update_default":"vuln"}` {
 		t.Errorf("back to production: got %d %s", w.Code, w.Body.String())
 	}
 	check(linkProdID, "", models.CorePolicyMajor, models.CorePolicyMajor)
@@ -251,6 +251,57 @@ func TestSiteCoreUpdatePolicy(t *testing.T) {
 		t.Fatalf("clear policy: got %d", code)
 	}
 	check(linkProdID, "", models.CorePolicyMajor, models.CorePolicyMajor)
+}
+
+// The site list reports each site's default plugin update policy and its
+// override, and the nightly run reads the same through the database.
+func TestSitePluginUpdatePolicy(t *testing.T) {
+	setupSiteManagementTest(t)
+	saveLinkTestSite(t, linkProdID, "example.com", models.SiteEnvironmentProduction)
+	saveLinkTestSite(t, linkStagingID, "staging.example.com", models.SiteEnvironmentStaging)
+
+	setPolicy := func(siteID, body string) int {
+		return callSiteHandler(t, SetSitePluginUpdatePolicyHandler, "PUT", siteID, body).Code
+	}
+	check := func(id string, override, effective models.PluginUpdatePolicy) {
+		t.Helper()
+		s := findAPISite(t, id)
+		if s.PluginUpdatePolicy != override || s.PluginUpdateDefault != models.PluginPolicyVuln {
+			t.Errorf("%s: policy %q, default %q; want %q, vuln", s.Domain, s.PluginUpdatePolicy, s.PluginUpdateDefault, override)
+		}
+		all, err := db.GetEffectivePluginUpdatePolicies()
+		if err != nil || all[id] != effective {
+			t.Errorf("%s: effective policy %q (%v), want %q", s.Domain, all[id], err, effective)
+		}
+	}
+
+	check(linkProdID, "", models.PluginPolicyVuln)
+	check(linkStagingID, "", models.PluginPolicyVuln)
+
+	if code := setPolicy(linkProdID, `{"policy":"none"}`); code != http.StatusOK {
+		t.Fatalf("set policy: got %d", code)
+	}
+	check(linkProdID, models.PluginPolicyNone, models.PluginPolicyNone)
+	if code := setPolicy(linkStagingID, `{"policy":"all"}`); code != http.StatusOK {
+		t.Fatalf("set staging policy: got %d", code)
+	}
+	check(linkStagingID, models.PluginPolicyAll, models.PluginPolicyAll)
+	// The core policy is separate.
+	if p := findAPISite(t, linkStagingID).CoreUpdatePolicy; p != "" {
+		t.Errorf("core policy %q after setting the plugin policy", p)
+	}
+
+	if code := setPolicy(linkProdID, `{"policy":"major"}`); code != http.StatusBadRequest {
+		t.Errorf("unknown policy: got %d, want 400", code)
+	}
+	if code := setPolicy(linkOtherProd, `{"policy":"all"}`); code != http.StatusNotFound {
+		t.Errorf("unknown site: got %d, want 404", code)
+	}
+
+	if code := setPolicy(linkProdID, `{"policy":null}`); code != http.StatusOK {
+		t.Fatalf("clear policy: got %d", code)
+	}
+	check(linkProdID, "", models.PluginPolicyVuln)
 }
 
 func TestNightlyCoreUpdatesHandler(t *testing.T) {

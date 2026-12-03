@@ -182,13 +182,17 @@ type apiSite struct {
 	// from the environment and tier (models.DefaultCoreUpdatePolicy).
 	CoreUpdatePolicy  models.CoreUpdatePolicy `json:"core_update_policy,omitempty"`
 	CoreUpdateDefault models.CoreUpdatePolicy `json:"core_update_default"`
-	Status            string                  `json:"status"`
-	IsWordpress       bool                    `json:"is_wordpress"`
-	PHPVersion        string                  `json:"php_version"`
-	SiteUser          string                  `json:"site_user"`
-	ConnectionType    string                  `json:"connection_type"`
-	SSHHost           string                  `json:"ssh_host"`
-	SSHPort           int                     `json:"ssh_port"`
+	// PluginUpdatePolicy and PluginUpdateDefault are the same for the
+	// nightly plugin update (models.DefaultPluginUpdatePolicy).
+	PluginUpdatePolicy  models.PluginUpdatePolicy `json:"plugin_update_policy,omitempty"`
+	PluginUpdateDefault models.PluginUpdatePolicy `json:"plugin_update_default"`
+	Status              string                    `json:"status"`
+	IsWordpress         bool                      `json:"is_wordpress"`
+	PHPVersion          string                    `json:"php_version"`
+	SiteUser            string                    `json:"site_user"`
+	ConnectionType      string                    `json:"connection_type"`
+	SSHHost             string                    `json:"ssh_host"`
+	SSHPort             int                       `json:"ssh_port"`
 	// SSH is the target jman actually connects to for WP-CLI, in WP-CLI's
 	// --ssh form ("user@host", or "user@host:port" for non-default ports).
 	SSH      string `json:"ssh,omitempty"`
@@ -358,6 +362,10 @@ func loadAPISites() ([]apiSite, error) {
 	if err != nil {
 		return nil, fmt.Errorf("core update policies: %w", err)
 	}
+	pluginPolicies, err := db.GetAllSitePluginUpdatePolicies()
+	if err != nil {
+		return nil, fmt.Errorf("plugin update policies: %w", err)
+	}
 
 	for i := range sites {
 		id := sites[i].ID
@@ -376,6 +384,10 @@ func loadAPISites() ([]apiSite, error) {
 			sites[i].CoreUpdatePolicy = p
 		}
 		sites[i].CoreUpdateDefault = models.DefaultCoreUpdatePolicy(sites[i].Environment, sites[i].Tier)
+		if p := pluginPolicies[id]; p.Valid() {
+			sites[i].PluginUpdatePolicy = p
+		}
+		sites[i].PluginUpdateDefault = models.DefaultPluginUpdatePolicy(sites[i].Environment, sites[i].Tier)
 		if usage, ok := diskUsage[id]; ok {
 			sites[i].DiskUsage = &usage
 		}
