@@ -209,6 +209,10 @@ export interface Site {
 	core_update_policy?: CoreUpdatePolicy;
 	/** The policy without an override, from the environment and tier. */
 	core_update_default?: CoreUpdatePolicy;
+	/** The site's override of the nightly plugin update policy; absent for none. */
+	plugin_update_policy?: PluginUpdatePolicy;
+	/** The plugin policy without an override. */
+	plugin_update_default?: PluginUpdatePolicy;
 	disk_usage?: SiteDiskUsage;
 	wp_flags?: SiteWpFlags;
 	last_update?: SiteUpdateLedgerEntry;
@@ -237,17 +241,28 @@ export interface AgentWPStatus {
 export type CoreUpdatePolicy = "vuln_minor" | "minor" | "major";
 
 /**
+ * What the nightly plugin update does for a site: nothing, update the
+ * plugins with an open vulnerability, or update every plugin.
+ */
+export type PluginUpdatePolicy = "none" | "vuln" | "all";
+
+/**
  * What a change of a site's environment or tier returns: the tier it now
  * reports (absent for none) and the default core update policy.
  */
 export interface SiteTierState {
 	tier?: number;
 	core_update_default: CoreUpdatePolicy;
+	plugin_update_default: PluginUpdatePolicy;
 }
 
-/** GET /api/nightly-core-updates: whether the nightly run is on. */
+/**
+ * GET /api/nightly-core-updates: whether the nightly core update (enabled)
+ * and the nightly plugin update (plugins_enabled) are on.
+ */
 export interface NightlyCoreUpdates {
 	enabled: boolean;
+	plugins_enabled?: boolean;
 	/** The hour (server local time) it starts at. */
 	start_hour: number;
 }

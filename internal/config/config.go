@@ -124,12 +124,14 @@ type AppConfig struct {
 	// before jman-api warns in Slack.
 	AgentServerStaleMinutes int `toml:"agentServerStaleMinutes" mapstructure:"agentServerStaleMinutes"`
 	AgentSiteStaleMinutes   int `toml:"agentSiteStaleMinutes" mapstructure:"agentSiteStaleMinutes"`
-	// NightlyCoreUpdates turns on the nightly WordPress core update: sites
-	// with an open (unmuted) core vulnerability exposure and a minor core
-	// update get it at NightlyCoreUpdateHour (server local time, default
-	// 3), or later that night if jman-api was down then.
+	// NightlyCoreUpdates turns on the nightly WordPress core update: each
+	// site gets the core update its policy asks for at
+	// NightlyCoreUpdateHour (server local time, default 3), or later that
+	// night if jman-api was down then. NightlyPluginUpdates turns on the
+	// nightly plugin update, which runs at the same hour.
 	NightlyCoreUpdates    bool `toml:"nightlyCoreUpdates" mapstructure:"nightlyCoreUpdates"`
 	NightlyCoreUpdateHour int  `toml:"nightlyCoreUpdateHour" mapstructure:"nightlyCoreUpdateHour"`
+	NightlyPluginUpdates  bool `toml:"nightlyPluginUpdates" mapstructure:"nightlyPluginUpdates"`
 	// WPCLIHostTimeouts raises the WP-CLI timeout for slow SSH hosts, such
 	// as WP Engine's SSH gateway. See WPCLIHostTimeout.
 	WPCLIHostTimeouts []WPCLIHostTimeout `toml:"wpcliHostTimeouts" mapstructure:"wpcliHostTimeouts"`
@@ -318,6 +320,7 @@ func loadConfig() error {
 	viper.SetDefault("aiDailyBudgetUsd", 10.0)
 	viper.SetDefault("nightlyCoreUpdates", false)
 	viper.SetDefault("nightlyCoreUpdateHour", DefaultNightlyCoreUpdateHour)
+	viper.SetDefault("nightlyPluginUpdates", false)
 
 	// Viper configuration
 	viper.SetConfigName("config")
@@ -380,6 +383,7 @@ func loadConfig() error {
 		"aiDailyBudgetUsd":           "AIDAILYBUDGETUSD",
 		"nightlyCoreUpdates":         "NIGHTLYCOREUPDATES",
 		"nightlyCoreUpdateHour":      "NIGHTLYCOREUPDATEHOUR",
+		"nightlyPluginUpdates":       "NIGHTLYPLUGINUPDATES",
 	}
 
 	for key, envVar := range envBindings {

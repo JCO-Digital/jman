@@ -434,7 +434,7 @@ Plugin updates, plugin activation, deactivation, deletion and installs, and Word
 - A site's `last_update` (in `GET /api/sites`) is its latest ledger entry that isn't a plugin action, so activating or installing a plugin doesn't count as updating the site.
 - Jobs are stored in `api.db`, so they survive page reloads. If jman-api restarts mid-update, the running job is marked interrupted and still-queued jobs run again.
 
-### Nightly core updates
+### Nightly updates
 
 With `nightlyCoreUpdates` on, jman-api updates WordPress core once a night, as each site's policy says:
 
@@ -447,15 +447,30 @@ With `nightlyCoreUpdates` on, jman-api updates WordPress core once a night, as e
 - The default is `major` for staging and development sites and for production sites on a tier below Standard (20), and `vuln_minor` for the rest: higher tiers, production sites without a tier, and archived sites. The WordPress Core card on the site's page shows it and sets an override for the site (`PUT /api/sites/{id}/core-update-policy`).
 - Under `vuln_minor`, muting the exposure keeps the site out, and a site with only a major update waits for someone to update it.
 - At the start hour (server local time), jman-api queues a core update job for each site with an update to make, the same job as `POST /api/sites/{id}/core-update` with `{"target": "minor"}` or `{"target": "major"}`, with `nightly` as its user in the job list and the update ledger. An update-locked site is held to minor updates under `major`, and left alone when it only has a major one: the nightly run never overrides a lock. Sites with a core update already queued or running are skipped.
-- It runs once a night. If jman-api was down at the start hour, it runs later, up to three hours after it.
-- When the jobs have finished, it posts a summary to `slackChannel`: the sites updated (with old and new version), failed, or already up to date. Nothing is posted on a night with nothing to update.
 
-| Key                     | Env var                      | Default | Description                                                  |
-| ----------------------- | ---------------------------- | ------- | ------------------------------------------------------------ |
-| `nightlyCoreUpdates`    | `JMAN_NIGHTLYCOREUPDATES`    | `false` | Turn the nightly core update on.                             |
+With `nightlyPluginUpdates` on, the same run updates plugins, as each site's plugin policy says:
+
+| Policy | Nightly update                                                                                                   |
+| ------ | ---------------------------------------------------------------------------------------------------------------- |
+| `none` | None.                                                                                                            |
+| `vuln` | The plugins with an update and an open exposure (Monitoring → Vulnerabilities) that isn't muted.                 |
+| `all`  | Every plugin with an update. Update-locked plugins are left out unless they are vulnerable, as under `vuln`.      |
+
+- The default is `vuln` for every site (`models.DefaultPluginUpdatePolicy`). The Installed Plugins card on the site's page shows it and sets an override for the site (`PUT /api/sites/{id}/plugin-update-policy`).
+- Each site gets one plugin update job (more past 50 plugins), the same job as "Update vulnerable" queues, with `nightly` as its user. Which plugins have an update comes from the cached plugin list; updates the site can't take (they need a newer WordPress or PHP) are left out, and plugins with a job already queued or running are skipped. The job never sets `allow_major`, so an update-locked plugin only gets a fix release.
+
+Both:
+
+- Run once a night. If jman-api was down at the start hour, they run later, up to three hours after it.
+- Post a summary to `slackChannel` when their jobs have finished, one for core and one for plugins: what was updated (with old and new version), failed, held back or already up to date. Nothing is posted on a night with nothing to update.
+
+| Key                     | Env var                      | Default | Description                                                   |
+| ----------------------- | ---------------------------- | ------- | ------------------------------------------------------------- |
+| `nightlyCoreUpdates`    | `JMAN_NIGHTLYCOREUPDATES`    | `false` | Turn the nightly core update on.                              |
+| `nightlyPluginUpdates`  | `JMAN_NIGHTLYPLUGINUPDATES`  | `false` | Turn the nightly plugin update on.                            |
 | `nightlyCoreUpdateHour` | `JMAN_NIGHTLYCOREUPDATEHOUR` | `3`     | The hour (0–23, server local time) the nightly run starts at. |
 
-`make local-dev` leaves it off, as it would update the deliberately outdated WordPress of the test sites. To try it there, add `nightlyCoreUpdates = true` and `nightlyCoreUpdateHour = <the current hour>` to `.local-dev.toml` and restart.
+`make local-dev` leaves both off, as they would update the deliberately outdated WordPress and plugins of the test sites. To try them there, add `nightlyCoreUpdates = true` and/or `nightlyPluginUpdates = true`, and `nightlyCoreUpdateHour = <the current hour>`, to `.local-dev.toml` and restart.
 
 ## Slow SSH Hosts
 

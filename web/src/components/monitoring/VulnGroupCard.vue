@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 import AppIcon from "../AppIcon.vue";
 import VulnerabilityList from "../VulnerabilityList.vue";
+import { usePluginSiteUpdates } from "../../composables/usePluginSiteUpdates";
 import { severityClass } from "./scan";
 import { closedLabel, cvssSeverity, formatCvss, formatDate } from "./vuln";
 import type {
@@ -30,6 +31,18 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(props.initiallyOpen ?? false);
+
+// "Update vulnerable", as on the plugin page: the vulnerable sites with an
+// update that jman can update.
+const { vulnerableUpdatable, updateSites } = usePluginSiteUpdates(() =>
+	props.group.kind === "plugin" ? props.group.slug : "",
+);
+const showUpdateVulnerable = computed(
+	() =>
+		!props.resolved &&
+		props.group.kind === "plugin" &&
+		vulnerableUpdatable.value.length > 0,
+);
 const showMuted = ref(false);
 
 const unmutedSites = computed(() => props.group.sites.filter((s) => !s.mute));
@@ -123,6 +136,14 @@ function siteCount(n: number) {
 			<span v-if="group.muted_count && !resolved" class="sub-text">
 				{{ group.muted_count }} muted
 			</span>
+			<button
+				v-if="showUpdateVulnerable"
+				class="btn btn-outline btn-sm"
+				:title="`Queue an update of ${group.name} on each vulnerable site that has one`"
+				@click="updateSites(vulnerableUpdatable, true)"
+			>
+				Update vulnerable ({{ vulnerableUpdatable.length }})
+			</button>
 		</div>
 
 		<div v-if="open" class="group-body">

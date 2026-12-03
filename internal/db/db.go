@@ -384,6 +384,17 @@ func initInventorySchema() error {
 			},
 		},
 		{
+			// A site's override of its nightly plugin update policy
+			// (models.PluginUpdatePolicy); without a row the default applies.
+			Name: "site_plugin_update_policy",
+			Columns: map[string]string{
+				"site_id":    "TEXT PRIMARY KEY",
+				"policy":     "TEXT NOT NULL",
+				"updated_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
+				"updated_by": "TEXT",
+			},
+		},
+		{
 			Name: "ignore_entries",
 			Columns: map[string]string{
 				"id":               "INTEGER PRIMARY KEY AUTOINCREMENT",

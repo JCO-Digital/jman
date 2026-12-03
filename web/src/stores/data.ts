@@ -16,6 +16,7 @@ import type {
 	SiteCore,
 	UpdateLock,
 	CoreUpdatePolicy,
+	PluginUpdatePolicy,
 	NightlyCoreUpdates,
 	SiteTierState,
 } from "../types";
@@ -612,13 +613,14 @@ export const useDataStore = defineStore("data", () => {
 	}
 
 	/**
-	 * Takes the tier and default core update policy that a change of the
+	 * Takes the tier and default update policies that a change of the
 	 * site's environment or tier returns: a site moved back to production
-	 * gets its stored tier back, and the default follows both.
+	 * gets its stored tier back, and the defaults follow both.
 	 */
 	function applySiteTierState(site: Site, state: SiteTierState) {
 		site.tier = state.tier || undefined;
 		site.core_update_default = state.core_update_default;
+		site.plugin_update_default = state.plugin_update_default;
 	}
 
 	/** Loads the site tiers once; later calls reuse the first request. */
@@ -689,6 +691,30 @@ export const useDataStore = defineStore("data", () => {
 		const site = sites.value.find((s) => s.id === siteId);
 		if (site) {
 			site.core_update_policy = policy || undefined;
+			persist(CACHE_KEY_SITES, () => sites.value);
+		}
+	}
+
+	/**
+	 * Sets a site's nightly plugin update policy override; null clears it,
+	 * so the default applies.
+	 */
+	async function setPluginUpdatePolicy(
+		siteId: string,
+		policy: PluginUpdatePolicy | null,
+	) {
+		const res = await apiFetch(
+			`${BASE_URL}/sites/${siteId}/plugin-update-policy`,
+			{
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ policy }),
+			},
+		);
+		if (!res.ok) await handleErrorResponse(res);
+		const site = sites.value.find((s) => s.id === siteId);
+		if (site) {
+			site.plugin_update_policy = policy || undefined;
 			persist(CACHE_KEY_SITES, () => sites.value);
 		}
 	}
@@ -839,6 +865,7 @@ export const useDataStore = defineStore("data", () => {
 		tierName,
 		setSiteTier,
 		setCoreUpdatePolicy,
+		setPluginUpdatePolicy,
 		setProductionSite,
 		getSiteLocks,
 		isPluginLocked,

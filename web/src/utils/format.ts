@@ -1,4 +1,4 @@
-import type { CoreUpdatePolicy } from "../types";
+import type { CoreUpdatePolicy, PluginUpdatePolicy } from "../types";
 /**
  * Formats a byte count into a human-readable string (e.g. "1.5 GB").
  */
@@ -257,4 +257,10 @@ export const corePolicyLabels: Record<CoreUpdatePolicy, string> = {
 	vuln_minor: "Minor update on vulnerability",
 	minor: "Minor update nightly",
 	major: "Latest version (major) nightly",
+};
+
+export const pluginPolicyLabels: Record<PluginUpdatePolicy, string> = {
+	none: "No automatic updates",
+	vuln: "Update vulnerable plugins",
+	all: "Update all plugins",
 };
