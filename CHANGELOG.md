@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.54.0 (2026-12-03)
+
+#### Features
+
+- nightly plugin updates by site policy, update vulnerable in Monitoring (70abd7b)
+- set WP_ENVIRONMENT_TYPE from the site's environment (9496415)
+
 ## 7.53.0 (2026-11-28)
 
 #### Features
