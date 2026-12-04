@@ -128,7 +128,9 @@ a `config` ledger entry.
   after one finished (the report may predate it), or for a day after one
   failed.
 
-The jobs show in the job list and on the site's update history. Like any
-`wp-config.php` change, the agent's next file scan reports it as a
-`config-change` finding. `wpEnvironmentSyncDisabled = true` in jman-api's
+The jobs show in the job list and on the site's update history. The
+agent's next file scan reports the `wp-config.php` change as a
+`config-change` finding, informational when nothing else in the file
+changed (rule set 15; see `docs/malware-scanning.md`), so it doesn't open
+a security incident. `wpEnvironmentSyncDisabled = true` in jman-api's
 `config.toml` turns the sync off.

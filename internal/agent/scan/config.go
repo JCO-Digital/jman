@@ -54,6 +54,28 @@ var (
 	bareRe   = regexp.MustCompile(`\S{20,}`)
 )
 
+// wpEnvironmentLineRe matches a line that does nothing but set
+// WP_ENVIRONMENT_TYPE to a value WordPress knows, as jman's wp_environment
+// jobs (wp config set) write it. Nothing else fits on the line, so it
+// can't carry code.
+var wpEnvironmentLineRe = regexp.MustCompile(`^\s*define\s*\(\s*['"]WP_ENVIRONMENT_TYPE['"]\s*,\s*['"](?:local|development|staging|production)['"]\s*\)\s*;\s*$`)
+
+// envFreeHash returns a hash of wp-config.php, whole, without the lines
+// wpEnvironmentLineRe matches. When it's the same before and after a
+// change, every other byte of the file is too: only the environment type
+// was set, added or removed.
+func envFreeHash(content []byte) string {
+	h := sha256.New()
+	for line := range strings.SplitSeq(string(content), "\n") {
+		if wpEnvironmentLineRe.MatchString(line) {
+			continue
+		}
+		h.Write([]byte(line))
+		h.Write([]byte{'\n'})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // configName is a name a line sets and where its value starts, or for a
 // putenv() call, its value's span.
 type configName struct {
