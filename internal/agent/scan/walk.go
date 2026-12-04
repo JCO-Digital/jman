@@ -81,6 +81,10 @@ type Entry struct {
 	// secrets taken out (see ConfigCopy), kept in the baseline so a change
 	// can be shown as a diff.
 	Config *ConfigCopy `json:"config,omitempty"`
+	// EnvFreeSHA256 is wp-config.php's hash without the lines that only
+	// set WP_ENVIRONMENT_TYPE (see envFreeHash), for a file small enough
+	// to be kept whole.
+	EnvFreeSHA256 string `json:"env_free_sha256,omitempty"`
 }
 
 // Result is what a walk found.
@@ -465,6 +469,9 @@ func readTracked(full, rel string, e *Entry, keepBody bool) []byte {
 	}
 	if isConfig(rel) {
 		e.Config = newConfigCopy(rel, config.Bytes(), e.Size)
+		if rel == "wp-config.php" && int64(config.Len()) == e.Size {
+			e.EnvFreeSHA256 = envFreeHash(config.Bytes())
+		}
 	}
 	return body.Bytes()
 }

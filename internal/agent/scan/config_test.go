@@ -61,7 +61,7 @@ func TestLooksRandom(t *testing.T) {
 	for s, want := range map[string]bool{
 		"x+3Kq!vZ@9pL#2mN$7rT%4wY^1bH&6cJ*8dF(0gS)5aE-": true,
 		"5f4dcc3b5aa765d61d8327deb882cf99":              true,
-		"Zq8Lw3Vt1Nx6Kp4Rm9Hs2Jd7Bf":              true,
+		"Zq8Lw3Vt1Nx6Kp4Rm9Hs2Jd7Bf":                    true,
 		"/sites/example.com/files/wp-content":           false,
 		"https://example.com/wp-admin/":                 false,
 		"Silence is golden and so on":                   false,
@@ -137,5 +137,78 @@ func TestEvaluateShowsConfigDiff(t *testing.T) {
 	}
 	if f.Detail != "changed wp-config.php" || !strings.HasPrefix(f.Snippet, "@@ line 1 @@\n <?php\n+@include '/tmp/.x.ico';\n define( 'DB_NAME', 'site_db' );") {
 		t.Fatalf("finding = %q, snippet:\n%s", f.Detail, f.Snippet)
+	}
+}
+
+// A wp-config.php change that only sets, adds or removes
+// WP_ENVIRONMENT_TYPE is info; anything else changed with it, even what
+// the redacted diff can't show, keeps it medium.
+func TestEvaluateEnvironmentTypeChange(t *testing.T) {
+	const payload = "eval(base64_decode('ZWNobyAnaGVsbG8nOyAvLyBmaXJzdCB2ZXJzaW9u'));\n"
+	withEnv := func(value string) string {
+		return strings.Replace(testConfig, "define( 'WP_DEBUG', false );\n",
+			"define( 'WP_DEBUG', false );\ndefine( 'WP_ENVIRONMENT_TYPE', '"+value+"' );\n", 1)
+	}
+	cases := []struct {
+		name, before, after string
+		info                bool
+	}{
+		{"value changed", withEnv("production"), withEnv("staging"), true},
+		{"line added", testConfig, withEnv("development"), true},
+		{"line removed", withEnv("staging"), testConfig, true},
+		{"CRLF value changed", strings.ReplaceAll(withEnv("local"), "\n", "\r\n"), strings.ReplaceAll(withEnv("staging"), "\n", "\r\n"), true},
+		{"unknown value", testConfig, withEnv("evil"), false},
+		{"code on the same line", withEnv("production"), strings.Replace(withEnv("staging"), "'staging' );", "'staging' ); @include '/tmp/.x.ico';", 1), false},
+		{"with another change", withEnv("production"), withEnv("staging") + "@include '/tmp/.x.ico';\n", false},
+		{"with a hidden payload swap", withEnv("production") + payload,
+			withEnv("staging") + strings.Replace(payload, "ZWNo", "ZXNo", 1), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			owner := uint32(os.Getuid())
+			writeFile(t, root, "wp-config.php", c.before)
+			first, _ := Walk(root, owner, Options{})
+			baseline := NewState(first.Entries)
+			writeFile(t, root, "wp-config.php", c.after)
+			cur, _ := Walk(root, owner, Options{})
+			var f *models.ScanFinding
+			for _, g := range Evaluate(baseline.Entries, cur.Entries, owner, func(uint32) string { return "u" }) {
+				if g.Rule == RuleConfig {
+					f = &g
+				}
+			}
+			if f == nil {
+				t.Fatal("no config-change finding")
+			}
+			want := "medium"
+			if c.info {
+				want = models.ScanSeverityInfo
+			}
+			if f.Severity != want || strings.Contains(f.Detail, "only WP_ENVIRONMENT_TYPE") != c.info {
+				t.Fatalf("severity %q, detail %q; want %q", f.Severity, f.Detail, want)
+			}
+		})
+	}
+}
+
+// A baseline from before rule set 15 has no environment-free hash, so its
+// first change is medium.
+func TestEvaluateEnvironmentTypeOldBaseline(t *testing.T) {
+	root := t.TempDir()
+	owner := uint32(os.Getuid())
+	writeFile(t, root, "wp-config.php", testConfig)
+	first, _ := Walk(root, owner, Options{})
+	baseline := NewState(first.Entries)
+	for p, e := range baseline.Entries {
+		e.EnvFreeSHA256 = ""
+		baseline.Entries[p] = e
+	}
+	writeFile(t, root, "wp-config.php", testConfig+"define( 'WP_ENVIRONMENT_TYPE', 'staging' );\n")
+	cur, _ := Walk(root, owner, Options{})
+	for _, g := range Evaluate(baseline.Entries, cur.Entries, owner, func(uint32) string { return "u" }) {
+		if g.Rule == RuleConfig && g.Severity != "medium" {
+			t.Fatalf("severity %q", g.Severity)
+		}
 	}
 }

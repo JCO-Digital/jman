@@ -16,7 +16,7 @@ import (
 // RuleSetVersion identifies the built-in rules. Bump it when a rule
 // changes what it flags, so jman-api can tell a burst of findings after an
 // upgrade from an attack.
-const RuleSetVersion = "14"
+const RuleSetVersion = "15"
 
 // Engine is the engine name built-in findings carry.
 const Engine = "builtin"
@@ -53,7 +53,7 @@ var severities = map[string]string{
 	RulePageCodeSuspicious: "high",
 	RuleMuPlugin:           "medium",
 	RuleDropin:             "medium",
-	RuleConfig:             "medium",
+	RuleConfig:             "medium", // info when only WP_ENVIRONMENT_TYPE changed (envFreeHash)
 	RuleAutoPrepend:        "high",
 	RuleForeignOwner:       "medium",
 	RuleStrayFile:          "low", // info for backups that aren't code (models.IsMinorStrayFile)
@@ -147,6 +147,12 @@ func Evaluate(prev map[string]Entry, cur []Entry, ownerUID uint32, userName func
 				flag(RuleConfig, change+" "+e.Path+detail)
 				if diff != "" && e.Symlink == "" {
 					findings[len(findings)-1].Snippet = diff
+				}
+				if existed && old.EnvFreeSHA256 != "" && old.EnvFreeSHA256 == e.EnvFreeSHA256 {
+					// jman sets the environment type from the site's
+					// environment, and nothing else in the file changed.
+					findings[len(findings)-1].Severity = models.ScanSeverityInfo
+					findings[len(findings)-1].Detail += "; only WP_ENVIRONMENT_TYPE changed"
 				}
 			}
 			if len(e.Directives) > 0 && changed {
