@@ -199,7 +199,7 @@ Set `selfUpdateEnabled = false` in `config.toml` to manage updates manually inst
 
 ## Visitor Traffic Analytics
 
-`jman-agent` tails each site's nginx access logs at `/sites/<domain>/logs/access.log` and reports hourly visitor stats: total/human/bot request counts, unique visitors, and top pages/referrers.
+`jman-agent` tails each site's nginx access logs at `/sites/<domain>/logs/nginx/access.log` and reports hourly visitor stats: total/human/bot request counts, unique visitors, and top pages/referrers. SpinupWP keeps them in `/var/log/spinupwp/<domain>` and links that directory in as `logs/nginx`; on servers still on the older layout, without `logs/nginx`, they are read from `/sites/<domain>/logs` itself.
 
 **Log rotation**: the live log is always `access.log`; rotated logs are immediately compressed as `access.log-YYYYMMDD.gz` (no numbered `.1`/`.2` intermediates). Rotated files are immutable once they exist, so each is parsed exactly once and never revisited; the live file is tailed incrementally by byte offset, advancing only past complete lines so a line still being written is picked up whole on the next cycle.
 
@@ -234,7 +234,7 @@ A site missing from the manifest (no data reported, no error either) usually mea
 
 If a site *is* in the manifest but its disk usage/wp-flags never show up, check for a "no valid site path found" error in the log — the agent looks for the site first at SpinupWP's standard `/sites/<domain>/files` layout, falling back to the home directory of `site_user` (if it resolves to a real local Unix account) for servers provisioned with a dedicated user per site. If neither exists, the site is skipped and logged. Note this deliberately ignores SpinupWP's own `public_folder` field, which describes the web-server-exposed docroot (sometimes nested for security) rather than where the WordPress install itself lives.
 
-Traffic data specifically assumes logs live at `/sites/<domain>/logs` — this path is fixed, not resolved via the same user-home fallback as disk usage/wp-flags. A "failed to read logs directory" error means that path doesn't exist on this server (traffic is simply skipped for that site; other collected data is unaffected).
+Traffic data specifically assumes logs live at `/sites/<domain>/logs/nginx` (or `/sites/<domain>/logs` without it) — this path is fixed, not resolved via the same user-home fallback as disk usage/wp-flags. A "failed to read logs directory" error means that path doesn't exist on this server (traffic is simply skipped for that site; other collected data is unaffected).
 
 ## API Endpoints
 

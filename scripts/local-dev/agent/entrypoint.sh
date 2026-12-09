@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sets up this container as a SpinupWP-like server: for each domain in
-# $SITES a Unix user, /sites/<domain>/{files,logs}, a database, a PHP-FPM
+# $SITES a Unix user, /sites/<domain>/{files,logs}, nginx logs in
+# /var/log/spinupwp/<domain> (linked as logs/nginx), a database, a PHP-FPM
 # pool, an nginx vhost, a WordPress install and SSH logins. Then runs
 # jman-agent, unless NO_AGENT is set (a server jman-api reaches over SSH
 # only). Idempotent: the /sites volume and the database survive container
@@ -91,6 +92,14 @@ setup_site() { # domain
 	mkdir -p "$home/files" "$home/logs"
 	chown "$user:$user" "$home" "$home/files" "$home/logs"
 	chmod 750 "$home"
+	# As on SpinupWP: nginx logs outside the site, linked in as logs/nginx,
+	# readable by the site's group.
+	local nginx_logs="/var/log/spinupwp/$domain"
+	mkdir -p "$nginx_logs"
+	touch "$nginx_logs/access.log" "$nginx_logs/error.log"
+	chown "www-data:$user" "$nginx_logs/access.log" "$nginx_logs/error.log"
+	chmod 640 "$nginx_logs/access.log" "$nginx_logs/error.log"
+	ln -sfn "$nginx_logs" "$home/logs/nginx"
 	# nginx (www-data) serves the files; SpinupWP adds it to the site group.
 	usermod -aG "$user" www-data
 
@@ -117,8 +126,8 @@ setup_site() { # domain
 			server_name $domain;
 			root $home/files;
 			index index.php;
-			access_log $home/logs/access.log;
-			error_log $home/logs/error.log;
+			access_log $nginx_logs/access.log;
+			error_log $nginx_logs/error.log;
 			# As on SpinupWP: never run PHP from uploads.
 			location ~* /wp-content/uploads/.*\.php\$ { deny all; }
 			location / { try_files \$uri \$uri/ /index.php?\$args; }
@@ -151,8 +160,7 @@ setup_site() { # domain
 			--admin_user=admin --admin_password=localdev --admin_email="admin@$domain" --skip-email
 		# Don't let core update itself (the older one is on purpose).
 		"${wp[@]}" config set WP_AUTO_UPDATE_CORE false --raw
-		backfill_traffic "$home/logs/access.log"
-		chown "$user:$user" "$home/logs/access.log"
+		backfill_traffic "$nginx_logs/access.log"
 	fi
 
 	local entry slug version
