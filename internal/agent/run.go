@@ -246,10 +246,11 @@ func collectAndReport(ctx context.Context, client *Client, cfg Config, version s
 			}
 		}
 
-		// Access logs live at /sites/<domain>/logs — a sibling of the site's
-		// content directory, independent of how (or whether) that resolved
-		// above, so a site with unresolvable content can still report traffic.
-		logsDir := filepath.Join("/sites", site.Domain, "logs")
+		// Access logs live under /sites/<domain>/logs (in its nginx/ link on
+		// current SpinupWP servers) — a sibling of the site's content
+		// directory, independent of how (or whether) that resolved above, so
+		// a site with unresolvable content can still report traffic.
+		logsDir := logs.SiteLogsDir(filepath.Join("/sites", site.Domain))
 		if err := logs.MigrateLegacyState(cfg.StateDir, site.LegacySiteID, site.SiteID); err != nil {
 			verb.LogPrintf(verb.Normal, "%s: %v", site.Domain, err)
 		}
