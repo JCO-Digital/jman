@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.55.0 (2026-12-09)
+
+#### Features
+
+- make WP_ENVIRONMENT_TYPE-only config changes informational (0730e71)
+
+#### Bug Fixes
+
+- read access logs from SpinupWP's logs/nginx directory (3ca2e0b)
+
 ## 7.54.0 (2026-12-03)
 
 #### Features
