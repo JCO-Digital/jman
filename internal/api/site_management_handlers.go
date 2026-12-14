@@ -10,6 +10,7 @@ import (
 
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
+	"github.com/JCO-Digital/jman/internal/fetch/bojaco"
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/refresh"
 	"github.com/JCO-Digital/jman/internal/utils"
@@ -17,9 +18,20 @@ import (
 	"github.com/JCO-Digital/jman/internal/wpcli"
 )
 
-// spinupwpReadOnlyMessage is returned when a client tries to modify an entity
-// owned by the SpinupWP sync, since the next sync would overwrite the change.
-const spinupwpReadOnlyMessage = "SpinupWP-managed %s is read-only; changes would be overwritten by sync"
+// syncedReadOnlyMessage is returned when a client tries to modify an entity
+// owned by a sync (SpinupWP, or bojaco-edge's site list), since the next
+// sync would overwrite the change. Its arguments are the provider's name
+// and the kind of entity.
+const syncedReadOnlyMessage = "%s-managed %s is read-only; changes would be overwritten by sync"
+
+// readOnlyMessage is syncedReadOnlyMessage for provider.
+func readOnlyMessage(provider, kind string) string {
+	name := map[string]string{models.ProviderSpinupWP: "SpinupWP", models.ProviderBojaco: "bojaco-edge"}[provider]
+	if name == "" {
+		name = provider
+	}
+	return fmt.Sprintf(syncedReadOnlyMessage, name, kind)
+}
 
 // CreateSiteRequest defines the JSON payload for creating an external/manual site.
 type CreateSiteRequest struct {
@@ -272,8 +284,8 @@ func UpdateSiteHandler(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "Site not found")
 		return
 	}
-	if site.Provider == "spinupwp" {
-		WriteError(w, http.StatusConflict, fmt.Sprintf(spinupwpReadOnlyMessage, "site"))
+	if models.IsSyncedProvider(site.Provider) {
+		WriteError(w, http.StatusConflict, readOnlyMessage(site.Provider, "site"))
 		return
 	}
 
@@ -372,8 +384,8 @@ func DeleteSiteHandler(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "Site not found")
 		return
 	}
-	if site.Provider == "spinupwp" {
-		WriteError(w, http.StatusConflict, fmt.Sprintf(spinupwpReadOnlyMessage, "site"))
+	if models.IsSyncedProvider(site.Provider) {
+		WriteError(w, http.StatusConflict, readOnlyMessage(site.Provider, "site"))
 		return
 	}
 
@@ -514,8 +526,8 @@ func DeleteServerHandler(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "Server not found")
 		return
 	}
-	if server.Provider == "spinupwp" {
-		WriteError(w, http.StatusConflict, fmt.Sprintf(spinupwpReadOnlyMessage, "server"))
+	if models.IsSyncedProvider(server.Provider) {
+		WriteError(w, http.StatusConflict, readOnlyMessage(server.Provider, "server"))
 		return
 	}
 
@@ -560,7 +572,7 @@ func SyncSpinupWPHandler(w http.ResponseWriter, r *http.Request) {
 		"success": true,
 		"servers": result.Servers,
 		"sites":   result.Sites,
-		"message": fmt.Sprintf("Successfully synced %d servers and %d sites from SpinupWP", result.Servers, result.Sites),
+		"message": fmt.Sprintf("Successfully synced %d servers and %d sites from %s", result.Servers, result.Sites, syncSources()),
 	})
 }
 
@@ -606,4 +618,12 @@ func forgetDeletedSite(siteID string) {
 	if err := db.ResolveVulnExposures(ids, time.Now()); err != nil {
 		verb.LogPrintf(verb.Normal, "Failed to resolve the exposures of deleted site %s: %v", siteID, err)
 	}
+}
+
+// syncSources names where a servers/sites refresh reads from.
+func syncSources() string {
+	if bojaco.Configured() {
+		return "SpinupWP and bojaco-edge"
+	}
+	return "SpinupWP"
 }

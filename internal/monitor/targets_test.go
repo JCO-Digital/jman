@@ -137,6 +137,8 @@ func TestLoadMonitoredSites(t *testing.T) {
 		{ID: "m-active", Provider: "manual", Domain: "active.example", Status: "active"},
 		{ID: "m-paused", Provider: "manual", Domain: "paused.example", Status: "paused"},
 		{ID: "m-archived", Provider: "manual", Domain: "archived.example", Status: "archived"},
+		// bojaco-edge's site list no longer has it.
+		{ID: "b-removed", Provider: models.ProviderBojaco, Domain: "removed.example", Status: db.SiteStatusRemoved},
 		// A SpinupWP row the list no longer has: monitoring follows the list.
 		{ID: utils.SpinupWPSiteUUID(9), Provider: "spinupwp", Domain: "gone.example", Status: "deployed"},
 	} {

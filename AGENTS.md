@@ -1,6 +1,6 @@
 # Project Exploration Findings: jman
 
-`jman` is a Go-based suite of tools designed for managing WordPress installations hosted on SpinupWP. It includes a primary CLI, a monitoring service, and a REST API.
+`jman` is a Go-based suite of tools designed for managing WordPress installations hosted on SpinupWP and on our own app servers (bojaco-edge, `docs/bojaco-sites.md`). It includes a primary CLI, a monitoring service, and a REST API.
 
 ## Project Structure
 
@@ -68,7 +68,7 @@
 
 ### Configuration
 
-- **Main Config**: `jman` and `jman-api` share a TOML file layout (typically `~/.config/jman/config.toml`) managed via `viper`. The CLI uses `apiUrl` and the cache timing keys; `jman-api` uses the SpinupWP/Slack tokens and `slackChannel`, `slackMonitorChannel`, `slackTasksChannel`, `webUrl`, `minCliVersion` and `latestCliVersion`, `hetznerApiTokens` for the inventory's Hetzner Cloud provider, `pluginZipUrlPrefixes` (the URL prefixes ZIP updates may download plugin ZIPs from), `textDiffMuteDays` (how long an update text diff mute lasts by default) and `textDiffQuery` (a query string added to every text diff fetch, e.g. to get past a dev site's login redirect; see `docs/update-text-diff.md`), `updateLog` (the JSONL file every update attempt is appended to, `off` to turn it off; see `docs/update-log.md`), `siteTiers` (the production sites' tiers, each with a stable numeric `id` and a display `name`; see `docs/site-environments-tiers.md`), `wpEnvironmentSyncDisabled` (stops setting sites' `WP_ENVIRONMENT_TYPE` from their environment; same doc), and for the AI gateway `anthropicApiKey`, `aiEnabled`, `aiZdrConfirmed`, `aiFake`, `aiDailyBudgetUsd` and `aiAgents`.
+- **Main Config**: `jman` and `jman-api` share a TOML file layout (typically `~/.config/jman/config.toml`) managed via `viper`. The CLI uses `apiUrl` and the cache timing keys; `jman-api` uses the SpinupWP/Slack tokens and `slackChannel`, `slackMonitorChannel`, `slackTasksChannel`, `webUrl`, `minCliVersion` and `latestCliVersion`, `hetznerApiTokens` for the inventory's Hetzner Cloud provider, `bojacoSitesUrl` and `bojacoSitesToken` for the sites on our own app servers (provider `bojaco`, read from bojaco-edge's site list; see `docs/bojaco-sites.md`), `pluginZipUrlPrefixes` (the URL prefixes ZIP updates may download plugin ZIPs from), `textDiffMuteDays` (how long an update text diff mute lasts by default) and `textDiffQuery` (a query string added to every text diff fetch, e.g. to get past a dev site's login redirect; see `docs/update-text-diff.md`), `updateLog` (the JSONL file every update attempt is appended to, `off` to turn it off; see `docs/update-log.md`), `siteTiers` (the production sites' tiers, each with a stable numeric `id` and a display `name`; see `docs/site-environments-tiers.md`), `wpEnvironmentSyncDisabled` (stops setting sites' `WP_ENVIRONMENT_TYPE` from their environment; same doc), and for the AI gateway `anthropicApiKey`, `aiEnabled`, `aiZdrConfirmed`, `aiFake`, `aiDailyBudgetUsd` and `aiAgents`.
 - **API Users**: `jman-api` uses a separate `users.toml` for authentication, storing bcrypt-hashed passwords and TOTP secrets.
 - **XDG Support**: Follows XDG Base Directory Specification for configuration and data storage.
 

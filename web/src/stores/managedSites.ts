@@ -13,8 +13,11 @@ import type {
 } from "../types";
 import { BASE_URL, handleErrorResponse, apiFetch } from "../utils/api";
 
-/** Provider whose sites/servers are owned by the SpinupWP sync and read-only. */
-export const READ_ONLY_PROVIDER = "spinupwp";
+/**
+ * Providers whose sites/servers are owned by a sync and read-only: SpinupWP,
+ * and "bojaco" (our own app servers, from bojaco-edge's site list).
+ */
+export const READ_ONLY_PROVIDERS: readonly string[] = ["spinupwp", "bojaco"];
 
 export const useManagedSitesStore = defineStore("managedSites", () => {
 	const authStore = useAuthStore();

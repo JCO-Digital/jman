@@ -6,6 +6,21 @@ import (
 	"strings"
 )
 
+// Providers whose servers and sites jman syncs from an external source. Their
+// rows are read-only through the API: the next sync would undo a change.
+const (
+	ProviderSpinupWP = "spinupwp"
+	// ProviderBojaco is our own app servers, from bojaco-edge's site list
+	// (docs/bojaco-sites.md).
+	ProviderBojaco = "bojaco"
+)
+
+// IsSyncedProvider reports whether provider's servers and sites come from a
+// sync, and so can't be changed or deleted by hand.
+func IsSyncedProvider(provider string) bool {
+	return provider == ProviderSpinupWP || provider == ProviderBojaco
+}
+
 // ManagedServer represents a host-agnostic server entity stored in inventory.db.
 // It can be a physical host with root access or a logical placeholder (e.g. "WPEngine").
 type ManagedServer struct {

@@ -94,7 +94,7 @@ func slowInterval() time.Duration {
 // in this package worth alerting on.
 func runFastTick() {
 	if _, err := RefreshServersAndSites(); err != nil {
-		msg := "🚨 jman-api failed to refresh servers/sites from SpinupWP: " + err.Error()
+		msg := "🚨 jman-api failed to refresh servers/sites: " + err.Error()
 		log.Println(msg)
 		_ = slack.SendMessage(msg, true)
 		return

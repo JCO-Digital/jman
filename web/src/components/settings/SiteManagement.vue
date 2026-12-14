@@ -3,7 +3,7 @@ import { ref, computed, onMounted, watch } from "vue";
 import { useAuthStore } from "../../stores/auth";
 import {
 	useManagedSitesStore,
-	READ_ONLY_PROVIDER,
+	READ_ONLY_PROVIDERS,
 } from "../../stores/managedSites";
 import { useToastStore } from "../../stores/toast";
 import { useConfirm } from "../../composables/useConfirm";
@@ -49,7 +49,7 @@ onMounted(() => {
 });
 
 function isReadOnly(entity: { provider: string }): boolean {
-	return entity.provider === READ_ONLY_PROVIDER;
+	return READ_ONLY_PROVIDERS.includes(entity.provider);
 }
 
 const visibleSites = computed(() =>
@@ -99,7 +99,7 @@ function capabilityLabel(site: ManagedSite): string {
 function statusBadgeClass(status: string): string {
 	// SpinupWP reports "deployed" for live sites.
 	if (status === "active" || status === "deployed") return "active";
-	// "removed": SpinupWP no longer lists the site.
+	// "removed": SpinupWP or bojaco-edge no longer lists the site.
 	if (status === "archived" || status === "removed") return "archived";
 	return "warning";
 }
@@ -220,14 +220,14 @@ async function handleSync() {
 	<div class="flex-row gap-3 flex-between mb-4 toolbar">
 		<label class="checkbox-label">
 			<input v-model="showReadOnly" type="checkbox" />
-			Show read-only (SpinupWP) entries
+			Show read-only (synced) entries
 		</label>
 		<button
 			class="btn btn-outline"
 			:disabled="isSyncing"
 			@click="handleSync"
 		>
-			{{ isSyncing ? "Syncing..." : "Sync SpinupWP" }}
+			{{ isSyncing ? "Syncing..." : "Sync now" }}
 		</button>
 	</div>
 
@@ -251,8 +251,8 @@ async function handleSync() {
 
 		<p class="sub-text mb-4">
 			External sites are collected over SSH/WP-CLI by jman-api. Sites
-			synced from SpinupWP are read-only here, since the next sync would
-			overwrite any changes.
+			synced from SpinupWP or bojaco-edge (our own app servers) are
+			read-only here, since the next sync would overwrite any changes.
 		</p>
 
 		<div
@@ -361,7 +361,7 @@ async function handleSync() {
 			<p class="text-muted">
 				No external sites yet.
 				<template v-if="hiddenSiteCount > 0">
-					{{ hiddenSiteCount }} read-only SpinupWP site(s) hidden.
+					{{ hiddenSiteCount }} read-only synced site(s) hidden.
 				</template>
 			</p>
 		</div>
@@ -456,7 +456,7 @@ async function handleSync() {
 			<p class="text-muted">
 				No external servers yet.
 				<template v-if="hiddenServerCount > 0">
-					{{ hiddenServerCount }} read-only SpinupWP server(s) hidden.
+					{{ hiddenServerCount }} read-only synced server(s) hidden.
 				</template>
 			</p>
 		</div>

@@ -270,7 +270,8 @@ func loadAPISites() ([]apiSite, error) {
 	known := make(map[string]bool, len(managedSites))
 	for _, ms := range managedSites {
 		known[ms.ID] = true
-		if ms.Provider == "spinupwp" && ms.Status == db.SiteStatusRemoved {
+		// Gone from its source (SpinupWP or bojaco-edge's site list).
+		if ms.Status == db.SiteStatusRemoved {
 			continue
 		}
 		site := newAPISite(ms)

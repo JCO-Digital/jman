@@ -6,7 +6,10 @@ survive only as provider metadata (`provider_site_id` / `provider_server_id`) an
 *input* alias on path parameters.
 
 SpinupWP entities get deterministic UUIDv5s (`utils.SpinupWPSiteUUID(id)` /
-`utils.SpinupWPServerUUID(id)`); manual/external entities get UUIDv7s.
+`utils.SpinupWPServerUUID(id)`), and so do the sites and servers of our own
+app servers (`utils.BojacoSiteUUID(id)` / `utils.BojacoServerUUID(key)`, except
+a site moved from SpinupWP, which keeps its SpinupWP UUID; see
+`docs/bojaco-sites.md`); manual/external entities get UUIDv7s.
 
 ## Rules
 
@@ -31,7 +34,7 @@ Built from the authoritative `sites` table, enriched with SpinupWP cache details
 ```jsonc
 {
   "id": "0190…",                 // UUID
-  "provider": "spinupwp",        // "spinupwp" | "manual" | "wpengine" | …
+  "provider": "spinupwp",        // "spinupwp" | "bojaco" | "manual" | "wpengine" | …
   "provider_site_id": "12345",   // SpinupWP ID as string; omitted for non-SpinupWP
   "server_id": "0190…",          // UUID or null
   "server_name": "lon1.example", // "" when no server

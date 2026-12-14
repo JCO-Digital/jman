@@ -211,7 +211,7 @@ func buildCliSites(sites []models.Site, servers []models.Server) ([]models.CliSi
 
 	external := make([]models.ManagedSite, 0, len(managedSites))
 	for _, ms := range managedSites {
-		if spinupIDs[ms.ID] || ms.Provider == "spinupwp" || !ms.IsWordpress || !ms.CanWPCLI {
+		if spinupIDs[ms.ID] || ms.Provider == "spinupwp" || ms.Status == db.SiteStatusRemoved || !ms.IsWordpress || !ms.CanWPCLI {
 			continue
 		}
 		external = append(external, ms)

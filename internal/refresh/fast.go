@@ -1,10 +1,13 @@
 package refresh
 
 import (
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/JCO-Digital/jman/internal/cache"
+	"github.com/JCO-Digital/jman/internal/fetch/bojaco"
 )
 
 // ManualRefreshMinInterval is how soon after a successful servers/sites
@@ -37,13 +40,26 @@ var fast struct {
 	last     FastResult // last successful refresh
 }
 
-// refreshServersAndSites is the fetch itself, swappable in tests.
+// refreshServersAndSites is the fetch itself, swappable in tests: SpinupWP,
+// then bojaco-edge's site list when configured. Either failing doesn't
+// stop the other; the error names which failed.
 var refreshServersAndSites = func() (int, int, error) {
 	servers, sites, err := cache.RefreshServersAndSites(0)
-	return len(servers), len(sites), err
+	nServers, nSites := len(servers), len(sites)
+	if err != nil {
+		err = fmt.Errorf("SpinupWP: %w", err)
+	}
+	if bojaco.Configured() {
+		result, berr := cache.RefreshBojacoSites()
+		nServers += result.Servers
+		nSites += result.Sites
+		err = errors.Join(err, berr)
+	}
+	return nServers, nSites, err
 }
 
-// RefreshServersAndSites fetches servers and sites from SpinupWP. If a
+// RefreshServersAndSites fetches servers and sites from SpinupWP and
+// bojaco-edge's site list. If a
 // refresh is already running, it waits for that one and returns its result
 // instead of starting another, so the scheduler and manual requests never
 // fetch concurrently.

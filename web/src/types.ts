@@ -12,7 +12,12 @@ export interface ServerDatabase {
 }
 
 /** Site/server provider. "spinupwp" entities carry extra SpinupWP-only detail fields. */
-export type Provider = "spinupwp" | "manual" | "wpengine" | (string & {});
+export type Provider =
+	| "spinupwp"
+	| "bojaco"
+	| "manual"
+	| "wpengine"
+	| (string & {});
 
 /**
  * A server from GET /api/servers. `id` is always a UUID; the legacy SpinupWP

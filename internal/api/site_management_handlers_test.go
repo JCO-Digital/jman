@@ -422,6 +422,7 @@ func TestSitesListHidesRemovedSpinupWPSites(t *testing.T) {
 	for _, ms := range []models.ManagedSite{
 		{ID: "spin-live", Provider: "spinupwp", Domain: "live.example", Status: "deployed"},
 		{ID: "spin-gone", Provider: "spinupwp", Domain: "gone.example", Status: db.SiteStatusRemoved},
+		{ID: "bojaco-gone", Provider: models.ProviderBojaco, Domain: "gone-bojaco.example", Status: db.SiteStatusRemoved},
 	} {
 		if err := db.SaveManagedSite(ms); err != nil {
 			t.Fatal(err)
@@ -430,7 +431,7 @@ func TestSitesListHidesRemovedSpinupWPSites(t *testing.T) {
 
 	w := httptest.NewRecorder()
 	SitesHandler(w, httptest.NewRequest("GET", "/api/sites", nil))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "live.example") || strings.Contains(w.Body.String(), "gone.example") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "live.example") || strings.Contains(w.Body.String(), "gone.example") || strings.Contains(w.Body.String(), "gone-bojaco.example") {
 		t.Errorf("site list: %d %s", w.Code, w.Body.String())
 	}
 
@@ -510,5 +511,47 @@ func TestBatchCreateSitesHandler(t *testing.T) {
 	}
 	if len(sites) != 3 {
 		t.Errorf("expected 3 sites in inventory, got %d", len(sites))
+	}
+}
+
+// Sites and servers from bojaco-edge's site list are read-only, like SpinupWP's.
+func TestBojacoSitesAreReadOnly(t *testing.T) {
+	setupSiteManagementTest(t)
+	ctx := contextWithClaims(context.Background(), &AuthClaims{Username: "admin", Level: config.LevelEdit})
+
+	serverID := utils.BojacoServerUUID("app-01")
+	if err := db.SaveManagedServer(models.ManagedServer{ID: serverID, Name: "edge-app-01", Provider: models.ProviderBojaco, SSHPort: 22}); err != nil {
+		t.Fatal(err)
+	}
+	siteID := utils.BojacoSiteUUID("wppilot")
+	if err := db.SaveManagedSite(models.ManagedSite{
+		ID: siteID, ServerID: &serverID, Provider: models.ProviderBojaco, Domain: "wp-pilot.example",
+		SSHHost: "192.0.2.10", SSHUser: "wppilot", SitePath: "files", ConnectionType: "ssh", Status: "active",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest("PUT", "/api/sites/"+siteID, bytes.NewReader([]byte(`{"ssh_port": 2222}`))).WithContext(ctx)
+	req.SetPathValue("id", siteID)
+	w := httptest.NewRecorder()
+	UpdateSiteHandler(w, req)
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "bojaco-edge-managed site is read-only") {
+		t.Errorf("update: %d %s", w.Code, w.Body.String())
+	}
+
+	req = httptest.NewRequest("DELETE", "/api/sites/"+siteID, nil).WithContext(ctx)
+	req.SetPathValue("id", siteID)
+	w = httptest.NewRecorder()
+	DeleteSiteHandler(w, req)
+	if w.Code != http.StatusConflict {
+		t.Errorf("site delete: %d %s", w.Code, w.Body.String())
+	}
+
+	req = httptest.NewRequest("DELETE", "/api/servers/"+serverID, nil).WithContext(ctx)
+	req.SetPathValue("id", serverID)
+	w = httptest.NewRecorder()
+	DeleteServerHandler(w, req)
+	if w.Code != http.StatusConflict {
+		t.Errorf("server delete: %d %s", w.Code, w.Body.String())
 	}
 }
