@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -32,7 +33,9 @@ const (
 // JSON object of path (under PageCodePrefix) to content:
 //   - Divi's Theme Options → Integration fields (et_divi),
 //   - Text and Custom HTML widgets (widget_text, widget_custom_html),
-//   - WPCode's (Insert Headers and Footers) global header, body and footer.
+//   - WPCode's (Insert Headers and Footers) global header, body and footer,
+//   - Popup Maker's cached notice feed (pum_plugin_notices), whose notices
+//     it prints on wp-admin pages; see IsNoticeFeedPath.
 const PageCodeEval = `$out = array();
 $d = get_option('et_divi');
 if (is_array($d)) {
@@ -51,7 +54,32 @@ foreach (array('ihaf_insert_header', 'ihaf_insert_body', 'ihaf_insert_footer') a
 	$v = get_option($opt);
 	if (is_string($v) && trim($v) !== '') { $out[$opt] = $v; }
 }
+$n = get_transient('pum_plugin_notices');
+if (is_array($n)) {
+	foreach ($n as $i => $x) {
+		if (!is_array($x) || !isset($x['content']) || !is_string($x['content'])) { continue; }
+		$id = isset($x['id']) ? preg_replace('/[^0-9A-Za-z_-]/', '', (string) $x['id']) : '';
+		$v = $x['content'];
+		if (isset($x['link']) && is_string($x['link']) && $x['link'] !== '') { $v .= "\n<!-- link: " . $x['link'] . " -->"; }
+		$out['pum_plugin_notices/' . ($id !== '' ? $id : $i)] = $v;
+	}
+}
 echo json_encode((object) $out);`
+
+// NoticeFeedPrefix starts the paths of notices a plugin fetched from its
+// vendor's feed and cached in the database to print in wp-admin. Popup
+// Maker 1.17.1–1.24.0 keeps them in the pum_plugin_notices transient;
+// in December 2026 a poisoned notice in that feed ran script for every
+// administrator who opened wp-admin and installed a backdoor plugin.
+const NoticeFeedPrefix = PageCodePrefix + "pum_plugin_notices/"
+
+// IsNoticeFeedPath reports whether p is a notice from a vendor's feed.
+// The vendor changes these, not the site, so they aren't page-code-change
+// findings, only page-code-suspicious ones; and a notice is text for an
+// administrator, so any script in it is suspicious (noticeFeedPatterns).
+func IsNoticeFeedPath(p string) bool {
+	return strings.HasPrefix(p, NoticeFeedPrefix)
+}
 
 // pageCodePattern is script code skimmers use and tracking snippets don't.
 type pageCodePattern struct {
@@ -99,13 +127,30 @@ var pageCodePatterns = []pageCodePattern{
 		}
 		return cardFieldRe.FindIndex(b)
 	}},
+	// Indicators of a published compromise (knownIOCs).
+	{"known-ioc", findKnownIOC},
+}
+
+// noticeScriptRe matches script in a notice: a script element, an event
+// handler attribute or a javascript: URL. Popup Maker's notices are
+// announcements written in its site's editor, with links at most.
+var noticeScriptRe = regexp.MustCompile(`(?i)<script\b|<[a-z][^>]*\son[a-z]+\s*=|javascript\s*:`)
+
+// noticeFeedPatterns are the extra rules for notices from a vendor's feed.
+var noticeFeedPatterns = []pageCodePattern{
+	{"notice-script", func(b []byte) []int { return noticeScriptRe.FindIndex(b) }},
 }
 
 // matchPageCode returns the names of the page code rules body matches and
-// a detail quoting where each matched.
-func matchPageCode(body []byte) ([]string, string) {
+// a detail quoting where each matched. notice adds the rules for notices
+// from a vendor's feed.
+func matchPageCode(body []byte, notice bool) ([]string, string) {
 	var names, lines []string
-	for _, p := range pageCodePatterns {
+	patterns := pageCodePatterns
+	if notice {
+		patterns = append(slices.Clip(pageCodePatterns), noticeFeedPatterns...)
+	}
+	for _, p := range patterns {
 		loc := p.find(body)
 		if loc == nil {
 			continue
@@ -154,7 +199,7 @@ func PageCodeEntries(out string, uid uint32) ([]Entry, error) {
 			SHA256: hex.EncodeToString(sum[:]),
 			Head:   strings.ToValidUTF8(string(body[:min(len(body), headBytes)]), "�"),
 		}
-		e.Content, e.ContentDetail = matchPageCode(body)
+		e.Content, e.ContentDetail = matchPageCode(body, IsNoticeFeedPath(e.Path))
 		entries = append(entries, e)
 	}
 	return entries, nil

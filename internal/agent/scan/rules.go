@@ -16,7 +16,7 @@ import (
 // RuleSetVersion identifies the built-in rules. Bump it when a rule
 // changes what it flags, so jman-api can tell a burst of findings after an
 // upgrade from an attack.
-const RuleSetVersion = "15"
+const RuleSetVersion = "16"
 
 // Engine is the engine name built-in findings carry.
 const Engine = "builtin"
@@ -119,7 +119,7 @@ func Evaluate(prev map[string]Entry, cur []Entry, ownerUID uint32, userName func
 		}
 
 		if IsPageCodePath(e.Path) {
-			if changed {
+			if changed && !IsNoticeFeedPath(e.Path) {
 				flag(RulePageCodeChange, change+" page code in the database: "+strings.TrimPrefix(e.Path, PageCodePrefix))
 			}
 			if len(e.Content) > 0 && (changed || !slices.Equal(old.Content, e.Content)) {
@@ -338,7 +338,9 @@ func changeRules(e Entry) []string {
 	case isConfig(e.Path):
 		rules = append(rules, RuleConfig)
 	case IsPageCodePath(e.Path):
-		rules = append(rules, RulePageCodeChange)
+		if !IsNoticeFeedPath(e.Path) {
+			rules = append(rules, RulePageCodeChange)
+		}
 		if len(e.Content) > 0 {
 			rules = append(rules, RulePageCodeSuspicious)
 		}

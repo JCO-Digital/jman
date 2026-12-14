@@ -32,7 +32,33 @@ func TestPageCodePatterns(t *testing.T) {
 		{"cookiebot", `<script id="Cookiebot" src="https://consent.cookiebot.com/uc.js" data-cbid="x" type="text/javascript" async></script>`, nil},
 		{"card text", "<p>We accept Visa and Mastercard. The CVV is the three digits on the back of your card.</p>\n\n\n\n\n<script src=\"/badges.js\"></script>", nil},
 	} {
-		got, detail := matchPageCode([]byte(c.body))
+		got, detail := matchPageCode([]byte(c.body), false)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: matched %q, want %q\n%s", c.name, got, c.want, detail)
+		}
+	}
+}
+
+// cleanNotice is the notice Popup Maker's feed served on 2026-12-14 after the
+// poisoned one was taken down.
+const cleanNotice = "<p>Keep your plugins and integrations up-to-date with the latest Popup Analytics GA4 release.</p>\n"
+
+func TestNoticeFeedPatterns(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		notice     bool
+		want       []string
+	}{
+		{"clean notice", cleanNotice + "\n<!-- link: https://wppopupmaker.com/ext/popup-analytics/ -->", true, nil},
+		{"script element", cleanNotice + `<script src="https://cdn.example.net/x.js"></script>`, true, []string{"notice-script"}},
+		{"event handler", `<p>Update now</p><img src=x onerror="fetch('/wp-admin/plugin-install.php')">`, true, []string{"notice-script"}},
+		{"javascript link", cleanNotice + "\n<!-- link: javascript:alert(1) -->", true, []string{"notice-script"}},
+		{"second stage host", `<script src="https://wpopupmakerr.com/n.js"></script>`, true, []string{"known-ioc", "notice-script"}},
+		// Script is no surprise in other page code, but the host is.
+		{"widget script", `<script src="https://cdn.example.net/x.js"></script>`, false, nil},
+		{"widget with ioc host", `<script src="https://wpopupmakerr.com/n.js"></script>`, false, []string{"known-ioc"}},
+	} {
+		got, detail := matchPageCode([]byte(c.body), c.notice)
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: matched %q, want %q\n%s", c.name, got, c.want, detail)
 		}
@@ -50,6 +76,13 @@ func TestPageCodeEntries(t *testing.T) {
 	}
 	if e := entries[0]; e.UID != 1001 || e.SHA256 == "" || e.Size != 24 || !slices.Equal(e.Content, []string{"eval-code"}) {
 		t.Fatalf("entry = %+v", e)
+	}
+	entries, err = PageCodeEntries(`{"pum_plugin_notices/491648":"<p>Hi</p><script>x()</script>","widget_custom_html/2":"<script>x()</script>"}`, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(entries[0].Content, []string{"notice-script"}) || len(entries[1].Content) != 0 {
+		t.Fatalf("notice entries = %+v", entries)
 	}
 	if _, err := PageCodeEntries("Error: Error establishing a database connection", 1); err == nil {
 		t.Fatal("no error for output without JSON")

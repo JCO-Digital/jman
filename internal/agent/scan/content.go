@@ -128,6 +128,13 @@ var contentPatterns = []contentPattern{
 		name: "login-bypass", severity: "high", hints: []string{"wp_set_auth_cookie"},
 		find: findLoginBypass,
 	},
+	{
+		// Indicators of a published compromise (knownIOCs), such as the
+		// backdoor plugin and second-stage host of Popup Maker's notice
+		// feed compromise. Matched in comments too: a plugin header is one.
+		name: "known-ioc", severity: "high", hints: knownIOCHints, inComments: true,
+		find: findKnownIOC,
+	},
 }
 
 var (

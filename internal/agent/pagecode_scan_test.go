@@ -131,3 +131,40 @@ func TestScanPageCodeSkipsOtherSites(t *testing.T) {
 		t.Fatalf("scan = %+v", s)
 	}
 }
+
+// Popup Maker's cached notices change when its vendor changes the feed, so
+// a new or expired notice isn't a finding; one with script in it is.
+func TestScanNoticeFeed(t *testing.T) {
+	root, stateDir := t.TempDir(), t.TempDir()
+	writeSiteFile(t, root, "index.php", "<?php")
+	stubScan(t, map[string]string{"a.example": root})
+	manifest := scanManifest("a.example")
+	manifest.Sites[0].IsWordpress = true
+	at := time.Now()
+	run := func() *models.AgentScan {
+		t.Helper()
+		at = at.Add(2 * time.Hour)
+		scans, done := collectScansForSites(context.Background(), stateDir, manifest, at)
+		saveScans(stateDir, done, at)
+		return scans["id-a"]
+	}
+	clean := "<p>Keep your plugins up-to-date.</p>"
+	poisoned := "<p>Popup Maker 1.24.1 is out.</p><script src=\"https://wpopupmakerr.com/n.js\"></script>"
+
+	setPageCode(t, map[string]string{"pum_plugin_notices/452260": clean}, nil)
+	if first := run(); len(first.Findings) != 0 {
+		t.Fatalf("first scan findings = %+v", first.Findings)
+	}
+	setPageCode(t, map[string]string{"pum_plugin_notices/452261": clean}, nil)
+	if second := run(); len(second.Findings) != 0 {
+		t.Fatalf("rotated notice findings = %+v", second.Findings)
+	}
+	setPageCode(t, map[string]string{"pum_plugin_notices/491648": poisoned}, nil)
+	third := run()
+	if got := strings.Join(rules(third.Findings), ", "); got != "page-code-suspicious high" {
+		t.Fatalf("poisoned notice findings = %s", got)
+	}
+	if f := third.Findings[0]; f.Path != scan.NoticeFeedPrefix+"491648" || !strings.Contains(f.Detail, "known-ioc") || !strings.Contains(f.Detail, "notice-script") {
+		t.Fatalf("finding = %+v", f)
+	}
+}

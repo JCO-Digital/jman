@@ -74,7 +74,7 @@ func TestUnknownPluginFindings(t *testing.T) {
 	seedAgentSites(t,
 		agentSite{601, 9, "shop.example.com", "deployed", true},
 		agentSite{602, 9, "other.example.com", "deployed", true})
-	lookups := fakeWPOrg(t, map[string]bool{"woocommerce": true, "flaky": false})
+	lookups := fakeWPOrg(t, map[string]bool{"woocommerce": true, "flaky": false, "wp-felody": false})
 	shop, other := utils.SpinupWPSiteUUID(601), utils.SpinupWPSiteUUID(602)
 	if err := db.SavePluginInfo(models.PluginInfo{Slug: "wordpresskey", Name: "WordPress", Author: "WordPress"}); err != nil {
 		t.Fatal(err)
@@ -97,13 +97,19 @@ func TestUnknownPluginFindings(t *testing.T) {
 		}
 	}
 
-	base := []string{"woocommerce", "jcore-ruudukko", "bojaco", "polylang-pro", "wordpresskey", "flaky"}
+	if err := db.SavePluginInfo(models.PluginInfo{Slug: "uploads-helper", Name: "WP Uploads Manager", Author: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	base := []string{"woocommerce", "jcore-ruudukko", "bojaco", "polylang-pro", "wordpresskey", "flaky", "uploads-helper", "wp-felody"}
 	apply(shop, sitestate.SourceAgent, base...)
 	apply(other, sitestate.SourceAgent, "woocommerce", "polylang-pro")
 	pp := "wp-content/plugins/polylang-pro"
 	want := []string{
 		shop + " " + pp + " low",
 		shop + " wp-content/plugins/wordpresskey high",
+		shop + " wp-content/plugins/uploads-helper high",
+		// Flagged by its slug while wordpress.org is down, without asking.
+		shop + " wp-content/plugins/wp-felody high",
 		other + " " + pp + " low",
 	}
 	slices.Sort(want)
@@ -117,10 +123,10 @@ func TestUnknownPluginFindings(t *testing.T) {
 	if active := securityIncidents(t, "active"); len(active) != 1 || active[0].Severity != "high" {
 		t.Fatalf("incidents = %+v", active)
 	}
-	// woocommerce, polylang-pro and wordpresskey are cached; flaky is
+	// woocommerce, polylang-pro, wordpresskey and uploads-helper are cached; flaky is
 	// asked about again, as nothing was learnt.
-	if *lookups != 4 {
-		t.Fatalf("lookups = %d, want 4", *lookups)
+	if *lookups != 5 {
+		t.Fatalf("lookups = %d, want 5", *lookups)
 	}
 
 	// A plugin that appears without jman is medium, and stays medium when
