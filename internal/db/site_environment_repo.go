@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"sort"
 
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/utils"
@@ -98,23 +99,37 @@ func GetAllSiteEnvironments() (map[string]string, error) {
 // (manually or by a previous auto-classification) are left untouched. It returns the
 // number of sites that were newly classified. sites are SpinupWP sites.
 func AutoClassifySiteEnvironments(sites []models.Site) (int, error) {
+	domains := make(map[string]string, len(sites))
+	for _, site := range sites {
+		domains[utils.SpinupWPSiteUUID(site.ID)] = site.Domain
+	}
+	return autoClassifyDomains(domains)
+}
+
+// autoClassifyDomains is AutoClassifySiteEnvironments for any provider's
+// sites: domains maps site UUIDs to their domains.
+func autoClassifyDomains(domains map[string]string) (int, error) {
 	existing, err := GetAllSiteEnvironments()
 	if err != nil {
 		return 0, err
 	}
 
+	// Sorted, so a failure part way leaves the same sites classified.
+	ids := make([]string, 0, len(domains))
+	for id := range domains {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
 	classified := 0
-	for _, site := range sites {
-		siteUUID := utils.SpinupWPSiteUUID(site.ID)
+	for _, siteUUID := range ids {
 		if _, ok := existing[siteUUID]; ok {
 			continue
 		}
-
-		env := models.InferEnvironmentFromDomain(site.Domain)
+		env := models.InferEnvironmentFromDomain(domains[siteUUID])
 		if env == "" {
 			continue
 		}
-
 		if err := SetSiteEnvironment(siteUUID, string(env), "auto-classifier"); err != nil {
 			return classified, err
 		}

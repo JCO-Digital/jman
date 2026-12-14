@@ -97,8 +97,9 @@ func loadMonitoredSites() (map[string]monitoredSite, bool, error) {
 		if ms.Provider == "spinupwp" {
 			continue
 		}
-		// An archived site counts as gone: its checks are orphaned.
-		if ms.Status == "archived" {
+		// An archived site counts as gone, and so does one its source
+		// (bojaco-edge's site list) no longer lists: its checks are orphaned.
+		if ms.Status == "archived" || ms.Status == db.SiteStatusRemoved {
 			continue
 		}
 		site := monitoredSite{domain: ms.Domain, active: ms.Status == "active"}

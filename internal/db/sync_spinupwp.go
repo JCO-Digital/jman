@@ -24,11 +24,15 @@ func SyncSpinupWPIntoInventory(servers []models.Server, sites []models.Site) err
 	if err != nil {
 		return fmt.Errorf("failed to list SpinupWP sites: %w", err)
 	}
+	takenOver, err := takenOverSpinupWPSites()
+	if err != nil {
+		return err
+	}
 	tx, err := dbConn.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin the SpinupWP sync: %w", err)
 	}
-	if err := syncSpinupWP(tx, servers, sites, known); err != nil {
+	if err := syncSpinupWP(tx, servers, sites, known, takenOver); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
@@ -38,7 +42,25 @@ func SyncSpinupWPIntoInventory(servers []models.Server, sites []models.Site) err
 	return nil
 }
 
-func syncSpinupWP(ex execer, servers []models.Server, sites []models.Site, known []models.ManagedSite) error {
+// takenOverSpinupWPSites returns the UUIDs of SpinupWP sites whose row
+// another provider has taken over: sites moved from SpinupWP to our own
+// app servers keep their SpinupWP UUID (BojacoSiteUUID). SpinupWP may list
+// them until the old site is deleted there.
+func takenOverSpinupWPSites() (map[string]bool, error) {
+	moved, err := ListManagedSites(models.ProviderBojaco)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list bojaco sites: %w", err)
+	}
+	ids := make(map[string]bool, len(moved))
+	for _, ms := range moved {
+		ids[ms.ID] = true
+	}
+	return ids, nil
+}
+
+// syncSpinupWP writes SpinupWP's servers and sites, except the sites in
+// takenOver (see takenOverSpinupWPSites).
+func syncSpinupWP(ex execer, servers []models.Server, sites []models.Site, known []models.ManagedSite, takenOver map[string]bool) error {
 
 	serverMap := make(map[int]models.Server, len(servers))
 	for _, srv := range servers {
@@ -61,6 +83,9 @@ func syncSpinupWP(ex execer, servers []models.Server, sites []models.Site, known
 	}
 
 	for _, site := range sites {
+		if takenOver[utils.SpinupWPSiteUUID(site.ID)] {
+			continue
+		}
 		serverUUID := utils.SpinupWPServerUUID(site.ServerID)
 		sshHost := ""
 		sshPort := 22
@@ -97,8 +122,8 @@ func syncSpinupWP(ex execer, servers []models.Server, sites []models.Site, known
 	return markRemovedSpinupWPSites(ex, sites, known)
 }
 
-// SiteStatusRemoved marks a SpinupWP site that SpinupWP no longer lists. It
-// stays in inventory.db, so what api.db links to it (organizations, notes,
+// SiteStatusRemoved marks a synced site that its source (SpinupWP, or
+// bojaco-edge's site list) no longer lists. It stays in inventory.db, so what api.db links to it (organizations, notes,
 // update history) keeps its site, but drops out of the site list, the
 // agent manifest and monitoring.
 const SiteStatusRemoved = "removed"

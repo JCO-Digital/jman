@@ -35,10 +35,12 @@ func TestBuildCliSites(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	// An external site, plus one with WP-CLI disabled.
+	// An external site, one with WP-CLI disabled, and a removed one.
 	for _, ms := range []models.ManagedSite{
 		{ID: "11111111-1111-1111-1111-111111111111", Provider: "wpengine", Domain: "ext.example.org", IsWordpress: true, CanWPCLI: true, SSHHost: "ext.ssh.wpengine.net", SSHUser: "ext", SitePath: "sites/ext"},
 		{ID: "22222222-2222-2222-2222-222222222222", Provider: "manual", Domain: "nocli.example.org", IsWordpress: true, CanWPCLI: false, SSHHost: "h"},
+		// Removed from bojaco-edge's site list.
+		{ID: "33333333-3333-3333-3333-333333333333", Provider: models.ProviderBojaco, Domain: "removed.example.org", IsWordpress: true, CanWPCLI: true, SSHHost: "192.0.2.10", SSHUser: "rm", SitePath: "files", Status: db.SiteStatusRemoved},
 	} {
 		if err := db.SaveManagedSite(ms); err != nil {
 			t.Fatal(err)

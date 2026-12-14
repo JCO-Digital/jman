@@ -153,6 +153,14 @@ type AppConfig struct {
 	// JMAN_HETZNERAPITOKENS takes them comma-separated.
 	HetznerAPITokens []string `toml:"hetznerApiTokens" mapstructure:"hetznerApiTokens"`
 
+	// BojacoSitesURL is bojaco-edge's site list, the sites on our own app
+	// servers (docs/bojaco-sites.md), e.g.
+	// "https://edge.bojaco.com/jman/sites.json". Empty turns the bojaco
+	// provider off. BojacoSitesToken is its bearer token
+	// (`tofu output -raw jman_sites_token` in bojaco-edge).
+	BojacoSitesURL   string `toml:"bojacoSitesUrl" mapstructure:"bojacoSitesUrl"`
+	BojacoSitesToken string `toml:"bojacoSitesToken" mapstructure:"bojacoSitesToken"`
+
 	// PluginZipURLPrefixes are the URLs jman-api may download plugin ZIPs
 	// from for ZIP updates (POST /api/plugin-zips), as URL prefixes, e.g.
 	// "https://github.com/JCO-Digital/". A prefix ending in a path matches
@@ -376,6 +384,8 @@ func loadConfig() error {
 		"apiUrl":                     "APIURL",
 		"anthropicApiKey":            "ANTHROPICAPIKEY",
 		"hetznerApiTokens":           "HETZNERAPITOKENS",
+		"bojacoSitesUrl":             "BOJACOSITESURL",
+		"bojacoSitesToken":           "BOJACOSITESTOKEN",
 		"pluginZipUrlPrefixes":       "PLUGINZIPURLPREFIXES",
 		"aiEnabled":                  "AIENABLED",
 		"aiZdrConfirmed":             "AIZDRCONFIRMED",

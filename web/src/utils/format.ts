@@ -50,6 +50,8 @@ export function providerLabel(provider: string | null | undefined): string {
 	switch (provider) {
 		case "spinupwp":
 			return "SpinupWP";
+		case "bojaco":
+			return "Bojaco";
 		case "wpengine":
 			return "WP Engine";
 		case "manual":
