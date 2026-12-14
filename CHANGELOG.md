@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.56.0 (2026-12-14)
+
+#### Features
+
+- scan: detect Popup Maker's notice feed compromise (49d7f48)
+
 ## 7.55.0 (2026-12-09)
 
 #### Features
