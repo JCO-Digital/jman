@@ -48,6 +48,30 @@ var impersonatedPluginNames = map[string]bool{
 	"wordpress contributors": true, "wordpressdotorg": true, "the wordpress team": true,
 }
 
+// knownBackdoorPlugins are the slugs and names, lowercased, of backdoor
+// plugins from published compromises, and the compromise each comes from.
+// These are high whatever wordpress.org says, and are flagged before
+// wordpress.org has been asked.
+var knownBackdoorPlugins = map[string]string{
+	// Popup Maker's notice feed (December 2026): a poisoned notice used an
+	// administrator's session to upload this plugin, which hides itself,
+	// creates hidden administrators and runs PHP.
+	"wp-felody":          "Popup Maker notice feed compromise (December 2026)",
+	"wp uploads manager": "Popup Maker notice feed compromise (December 2026)",
+}
+
+// knownBackdoor returns the compromise a plugin's slug or name is a known
+// backdoor of, or "".
+func knownBackdoor(slug string, info *models.PluginInfo) string {
+	if c := knownBackdoorPlugins[strings.ToLower(slug)]; c != "" {
+		return c
+	}
+	if info != nil {
+		return knownBackdoorPlugins[strings.ToLower(strings.TrimSpace(utils.CleanHTML(info.Name)))]
+	}
+	return ""
+}
+
 var (
 	// wporgPluginInfo looks a slug up on wordpress.org; tests replace it.
 	wporgPluginInfo = wporg.GetPluginInfo
@@ -104,7 +128,8 @@ func sweepUnknownPlugins() {
 
 // checkSitePlugins raises an unknown-plugin finding for each of a site's
 // regular plugins that isn't on wordpress.org or one of J&Co Digital's
-// jcore-* plugins: high when it poses as WordPress itself, medium when it
+// jcore-* plugins: high when it's a known backdoor (checked even before
+// wordpress.org is) or poses as WordPress itself, medium when it
 // is in installed (it appeared without jman installing it), and low
 // otherwise, as for a premium plugin that was already there. A finding
 // keeps the highest severity it was reported with.
@@ -134,9 +159,11 @@ func checkSitePlugins(siteID string, plugins []models.WPPlugin, installed []stri
 		if p.Status == "must-use" || p.Status == "dropin" || strings.HasPrefix(p.Name, "jcore-") {
 			continue
 		}
-		onWPOrg, known := pluginOrigin(p.Name, now)
-		if !known || onWPOrg {
-			continue
+		if knownBackdoor(p.Name, nil) == "" {
+			onWPOrg, known := pluginOrigin(p.Name, now)
+			if !known || onWPOrg {
+				continue
+			}
 		}
 		info, _, err := db.GetPluginInfo(p.Name)
 		if err != nil {
@@ -226,6 +253,9 @@ func unknownPluginFinding(p models.WPPlugin, info *models.PluginInfo, appeared b
 		Detail:   fmt.Sprintf("plugin %s (%q) isn't on wordpress.org or from J&Co Digital; if it's a known premium or custom plugin, allowlist it once for every site", p.Name, name),
 	}
 	switch {
+	case knownBackdoor(p.Name, info) != "":
+		f.Severity = "high"
+		f.Detail = fmt.Sprintf("plugin %s (%q) is a known backdoor from the %s: find out how it got there, and remove it and any administrators it created", p.Name, name, knownBackdoor(p.Name, info))
 	case impersonatesWordPress(info):
 		f.Severity = "high"
 		f.Detail = fmt.Sprintf("plugin %s calls itself %q by %q, but WordPress's own plugins are on wordpress.org and this one isn't: backdoors pose as WordPress", p.Name, name, author)
