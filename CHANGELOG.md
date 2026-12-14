@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.57.0 (2026-12-14)
+
+#### Features
+
+- sync sites on our own app servers from bojaco-edge (08d3696)
+
 ## 7.56.0 (2026-12-14)
 
 #### Features
