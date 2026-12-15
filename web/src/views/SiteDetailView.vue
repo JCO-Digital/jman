@@ -15,7 +15,7 @@ import { useOrganizationStore } from "../stores/organization";
 import { useAuthStore } from "../stores/auth";
 import { useIgnoreStore } from "../stores/ignore";
 import { useToastStore } from "../stores/toast";
-import type { Organization, Contact, SiteEnvironment } from "../types";
+import type { Organization, Contact } from "../types";
 import ViewHeader from "../components/ViewHeader.vue";
 import RouteTabs, { type RouteTab } from "../components/RouteTabs.vue";
 import LoadingSpinner from "../components/LoadingSpinner.vue";
@@ -35,7 +35,15 @@ import SiteUsersCard from "../components/SiteUsersCard.vue";
 import VulnerabilityList from "../components/VulnerabilityList.vue";
 import BackportRuleModal from "../components/BackportRuleModal.vue";
 import SiteTextDiffCard from "../components/SiteTextDiffCard.vue";
-import SiteEnvironmentsCard from "../components/SiteEnvironmentsCard.vue";
+import SiteEnvironmentsTab from "../components/SiteEnvironmentsTab.vue";
+import SiteEnvironmentModal from "../components/SiteEnvironmentModal.vue";
+import {
+	environmentGroup,
+	isLinkableEnvironment,
+	linkTargets,
+	suggestLinkedSites,
+	suggestProductionSites,
+} from "../utils/siteLinks";
 import {
 	type VulnListItem,
 	compareVersions,
@@ -487,67 +495,39 @@ const serverName = computed(
 	() => site.value?.server_name || server.value?.name || "",
 );
 
-const environmentDraft = ref<SiteEnvironment | "">("");
-watch(
-	() => site.value?.environment,
-	(environment) => {
-		environmentDraft.value = environment ?? "";
-	},
-	{ immediate: true },
-);
+const showEnvironmentModal = ref(false);
 
-const onEnvironmentChange = async () => {
-	if (!site.value) return;
-	const previous = site.value.environment ?? "";
-	try {
-		await dataStore.setSiteEnvironment(
-			site.value.id,
-			environmentDraft.value,
-		);
-		toast.addToast("Environment updated.", "success");
-	} catch (e: any) {
-		environmentDraft.value = previous;
-		toast.addToast("Failed to update environment: " + e.message, "error");
-	}
-};
-
-// Tiers apply to production sites; a linked staging or dev site shows its
-// production site's.
-const tierDraft = ref<number | "">("");
-watch(
-	() => site.value?.tier,
-	(tier) => {
-		tierDraft.value = tier ?? "";
-	},
-	{ immediate: true },
-);
-
-const tierOptions = computed(() => {
-	const tiers = [...dataStore.siteTiers];
-	const current = site.value?.tier;
-	if (current && !tiers.some((t) => t.id === current)) {
-		tiers.push({ id: current, name: dataStore.tierName(current) });
-	}
-	return tiers;
-});
-
+// A staging, development or archived site's production site.
 const linkedProductionSite = computed(() =>
 	site.value?.production_site_id
 		? dataStore.getSiteById(site.value.production_site_id)
 		: undefined,
 );
 
-const onTierChange = async () => {
-	if (!site.value) return;
-	const previous = site.value.tier ?? "";
-	try {
-		await dataStore.setSiteTier(site.value.id, tierDraft.value || null);
-		toast.addToast("Tier updated.", "success");
-	} catch (e: any) {
-		tierDraft.value = previous;
-		toast.addToast("Failed to update tier: " + e.message, "error");
+/** The site's environments, production first; empty when none are linked. */
+const environments = computed(() =>
+	site.value ? environmentGroup(site.value, dataStore.sites) : [],
+);
+
+// Unlinked sites the domains say belong together, offered on the overview.
+const environmentSuggestion = computed(() => {
+	const s = site.value;
+	if (!s || !authStore.canEdit) return "";
+	if (s.environment === "production") {
+		const n = suggestLinkedSites(s, dataStore.sites).length;
+		if (!n) return "";
+		return n === 1
+			? "An unlinked site looks like a copy of this one."
+			: `${n} unlinked sites look like copies of this one.`;
 	}
-};
+	if (isLinkableEnvironment(s) && !s.production_site_id) {
+		const targets = suggestProductionSites(s, linkTargets(dataStore.sites));
+		if (targets.length) {
+			return `Looks like a copy of ${targets.map((t) => t.domain).join(" or ")}.`;
+		}
+	}
+	return "";
+});
 
 // The nightly core update policy: the site's override ("" for the
 // default) and the default from its environment and tier.
@@ -973,7 +953,13 @@ const serverInfoItems = computed(() => {
 	return items;
 });
 
-type Tab = "overview" | "updates" | "users" | "traffic" | "ledger";
+type Tab =
+	| "overview"
+	| "updates"
+	| "environments"
+	| "users"
+	| "traffic"
+	| "ledger";
 
 // The tabs replace the history entry, so the back link (and browser back)
 // return to the list the site was opened from.
@@ -997,6 +983,13 @@ const tabs = computed<RouteTab[]>(() => {
 			count: vulns,
 		},
 	];
+	if (environments.value.length) {
+		list.push({
+			key: "environments",
+			label: "Environments",
+			to: to("environments"),
+		});
+	}
 	if (s?.is_wordpress) {
 		list.push({ key: "users", label: "Users", to: to("users") });
 	}
@@ -1291,13 +1284,39 @@ const unlinkOrganization = async () => {
 				>
 					{{ site.environment }}
 				</span>
+				<template v-if="linkedProductionSite">
+					of
+					<RouterLink
+						:to="{
+							name: 'site-detail',
+							params: { id: linkedProductionSite.id },
+						}"
+						>{{ linkedProductionSite.domain }}</RouterLink
+					>
+				</template>
 				<span
 					v-if="site.environment === 'production' && site.tier"
 					class="status-badge badge-sm tier"
 				>
 					{{ dataStore.tierName(site.tier) }}
 				</span>
-				{{ serverName }}
+				<span
+					v-else-if="linkedProductionSite?.tier"
+					class="status-badge badge-sm tier"
+					title="The production site's tier"
+				>
+					{{ dataStore.tierName(linkedProductionSite.tier) }}
+				</span>
+				<template v-if="serverName"> · {{ serverName }}</template>
+			</template>
+			<template v-if="site && authStore.canEdit" #actions>
+				<button
+					class="btn btn-outline btn-sm"
+					@click="showEnvironmentModal = true"
+				>
+					<AppIcon name="edit" size="14" />
+					Edit environment
+				</button>
 			</template>
 			<template v-if="site" #tabs>
 				<RouteTabs
@@ -1311,54 +1330,14 @@ const unlinkOrganization = async () => {
 
 		<main v-if="site" class="content">
 			<template v-if="activeTab === 'overview'">
-				<div class="flex-row gap-3 mb-4">
-					<label for="site-environment" class="font-medium"
-						>Environment</label
+				<div v-if="environmentSuggestion" class="flex-row gap-3 mb-4">
+					<span class="text-muted">{{ environmentSuggestion }}</span>
+					<button
+						class="btn btn-outline btn-sm"
+						@click="showEnvironmentModal = true"
 					>
-					<select
-						id="site-environment"
-						v-model="environmentDraft"
-						:disabled="!authStore.canEdit"
-						@change="onEnvironmentChange"
-					>
-						<option value="">Unclassified</option>
-						<option value="production">Production</option>
-						<option value="staging">Staging</option>
-						<option value="development">Development</option>
-						<option value="archived">Archived</option>
-					</select>
-					<template v-if="site.environment === 'production'">
-						<label for="site-tier" class="font-medium">Tier</label>
-						<select
-							id="site-tier"
-							v-model="tierDraft"
-							:disabled="!authStore.canEdit"
-							@change="onTierChange"
-						>
-							<option value="">No tier</option>
-							<option
-								v-for="tier in tierOptions"
-								:key="tier.id"
-								:value="tier.id"
-							>
-								{{ tier.name }}
-							</option>
-						</select>
-					</template>
-					<span v-else-if="linkedProductionSite" class="text-muted">
-						{{ site.environment }} of
-						<RouterLink
-							:to="{
-								name: 'site-detail',
-								params: { id: linkedProductionSite.id },
-							}"
-							>{{ linkedProductionSite.domain }}</RouterLink
-						><template v-if="linkedProductionSite.tier">
-							·
-							{{ dataStore.tierName(linkedProductionSite.tier) }}
-							tier</template
-						>
-					</span>
+						Link environments…
+					</button>
 				</div>
 
 				<div class="detail-layout detail-aside-first">
@@ -1386,7 +1365,6 @@ const unlinkOrganization = async () => {
 								:server-id="site.server_id"
 							/>
 						</div>
-						<SiteEnvironmentsCard :site="site" />
 						<section class="card mt-4">
 							<div class="card-header">
 								<h2>Organization Information</h2>
@@ -2134,6 +2112,9 @@ const unlinkOrganization = async () => {
 					:domain="site.domain"
 				/>
 			</template>
+			<template v-if="activeTab === 'environments'">
+				<SiteEnvironmentsTab :site="site" />
+			</template>
 			<template v-if="activeTab === 'users'">
 				<SiteUsersCard v-if="site.is_wordpress" :site="site" />
 			</template>
@@ -2314,6 +2295,11 @@ const unlinkOrganization = async () => {
 			:site-name="site.domain"
 			plugin=""
 			:comment="siteLocks.site?.comment"
+		/>
+		<SiteEnvironmentModal
+			v-if="site"
+			v-model="showEnvironmentModal"
+			:site="site"
 		/>
 
 		<!-- Link Organization Modal -->

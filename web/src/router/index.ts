@@ -107,7 +107,7 @@ const router = createRouter({
 		},
 		{
 			// /site/<id>[/<tab>]: the overview is the default and left out.
-			path: "/site/:id/:tab(updates|users|traffic|ledger)?",
+			path: "/site/:id/:tab(updates|environments|users|traffic|ledger)?",
 			name: "site-detail",
 			meta: { nav: "sites", title: "Site" },
 			component: () => import("../views/SiteDetailView.vue"),
