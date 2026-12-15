@@ -3,9 +3,11 @@ package scan
 import (
 	"crypto/md5"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -42,6 +44,10 @@ type Options struct {
 	// Hashes are the file hashes the last walk kept (Result.Hashes): a
 	// core or plugin file that hasn't changed since isn't read again.
 	Hashes map[string]FileHash `json:"hashes,omitempty"`
+	// RemoveTruncatedCore makes the walk remove the leftovers of a core
+	// unpacked under cut-short names once core is whole again (see
+	// removeTruncatedCore).
+	RemoveTruncatedCore bool `json:"remove_truncated_core,omitempty"`
 }
 
 // maxCoreModified is how many core files may differ from their checksums
@@ -180,4 +186,59 @@ func fileMD5(full string) (string, bool) {
 		return "", false
 	}
 	return hex.EncodeToString(h.Sum(nil)), true
+}
+
+// removeTruncatedCore removes the core-truncated files that are only
+// leftovers: core was reinstalled or updated since it was unpacked under
+// cut-short names, so every core file whose name starts with the cut-short
+// one is there under its full name and matches its checksum. A site still
+// missing one of them keeps its finding, since only reinstalling core
+// fixes it. Only the site owner's regular files are removed, and each is
+// checked again just before.
+func (res *Result) removeTruncatedCore(root string, ownerUID uint32, sums map[string]string, verified map[string]bool) {
+	kept := res.Entries[:0]
+	for _, e := range res.Entries {
+		if e.Checksum != RuleCoreTruncated || e.Dir || e.Symlink != "" || e.UID != ownerUID || !coreWhole(e.Path, sums, verified) {
+			kept = append(kept, e)
+			continue
+		}
+		if err := removeCoreCopy(filepath.Join(root, filepath.FromSlash(e.Path)), e.Path, sums); err != nil {
+			res.RemoveErrors = append(res.RemoveErrors, e.Path+": "+err.Error())
+			kept = append(kept, e)
+			continue
+		}
+		res.Removed = append(res.Removed, e.Path)
+	}
+	res.Entries = kept
+}
+
+// coreWhole reports whether every core file whose path starts with the
+// cut-short path p is there under its full name and matches its checksum.
+func coreWhole(p string, sums map[string]string, verified map[string]bool) bool {
+	found := false
+	for full := range sums {
+		if len(full) <= len(p) || !strings.HasPrefix(full, p) {
+			continue
+		}
+		if !verified[full] {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// removeCoreCopy removes the file at full, the cut-short copy p of a core
+// file, if it still holds one of the core files its name cuts short.
+func removeCoreCopy(full, p string, sums map[string]string) error {
+	got, ok := fileMD5(full)
+	if !ok {
+		return errors.New("can't read it")
+	}
+	for f, want := range sums {
+		if len(f) > len(p) && strings.HasPrefix(f, p) && got == want {
+			return os.Remove(full)
+		}
+	}
+	return errors.New("it no longer holds a core file")
 }

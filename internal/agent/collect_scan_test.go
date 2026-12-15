@@ -220,3 +220,21 @@ func TestContentDue(t *testing.T) {
 		}
 	}
 }
+
+// The files a scan removed clear their findings as the agent's doing, also
+// when the baseline didn't flag them.
+func TestRemovedCleared(t *testing.T) {
+	cleared := []models.ScanCleared{
+		{Path: "a", Detail: scan.ClearedRemoved},
+		{Path: "other", Detail: scan.ClearedRemoved},
+	}
+	got := removedCleared(cleared, []string{"a", "b"})
+	want := []models.ScanCleared{
+		{Path: "a", Detail: scan.ClearedByAgent},
+		{Path: "other", Detail: scan.ClearedRemoved},
+		{Path: "b", Rule: scan.RuleCoreTruncated, Detail: scan.ClearedByAgent},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}

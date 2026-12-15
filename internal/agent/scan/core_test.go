@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -263,5 +264,71 @@ func TestWalkTruncatedCore(t *testing.T) {
 	cleared = Cleared(prev.Entries, fixed.Entries, owner, true, func(string) bool { return true })
 	if len(cleared) != 1 || cleared[0].Path != speechCut {
 		t.Fatalf("cleared = %+v", cleared)
+	}
+}
+
+// With RemoveTruncatedCore, a cut-short copy goes once every core file its
+// name cuts short is there and matches its checksum, and stays (with its
+// finding) while one is missing or modified, or when the option is off.
+func TestWalkRemovesTruncatedCore(t *testing.T) {
+	model := "<?php interface SpeechGenerationModelInterface {}"
+	operation := "<?php interface SpeechGenerationOperationModelInterface {}"
+	owner := uint32(os.Getuid())
+	setup := func(t *testing.T, full map[string]string) (string, *CoreChecksums) {
+		root := t.TempDir()
+		sums := coreSite(t, root)
+		sums.MD5[speechModel] = md5Of(model)
+		sums.MD5[speechOperation] = md5Of(operation)
+		writeFile(t, root, speechCut, operation)
+		for p, content := range full {
+			writeFile(t, root, p, content)
+		}
+		return root, sums
+	}
+	exists := func(root string) bool {
+		_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(speechCut)))
+		return err == nil
+	}
+	whole := map[string]string{speechModel: model, speechOperation: operation}
+
+	cases := []struct {
+		name    string
+		full    map[string]string
+		remove  bool
+		removed bool
+	}{
+		{"core whole again", whole, true, true},
+		{"option off", whole, false, false},
+		{"one still missing", map[string]string{speechOperation: operation}, true, false},
+		{"one modified", map[string]string{speechModel: model + "// x", speechOperation: operation}, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root, sums := setup(t, c.full)
+			res, err := Walk(root, owner, Options{Core: sums, RemoveTruncatedCore: c.remove})
+			if err != nil {
+				t.Fatal(err)
+			}
+			truncated := slices.Contains(coreFindings(res.Entries), RuleCoreTruncated+" "+speechCut)
+			if c.removed {
+				if exists(root) || truncated || !slices.Equal(res.Removed, []string{speechCut}) {
+					t.Fatalf("not removed: exists %t, finding %t, removed %q", exists(root), truncated, res.Removed)
+				}
+				if _, ok := res.Hashes[speechCut]; ok {
+					t.Fatal("the removed file's hash is kept")
+				}
+				return
+			}
+			if !exists(root) || !truncated || len(res.Removed) != 0 {
+				t.Fatalf("removed: exists %t, finding %t, removed %q", exists(root), truncated, res.Removed)
+			}
+		})
+	}
+
+	// Not a core file's copy any more by the time it would be removed.
+	root, sums := setup(t, whole)
+	writeFile(t, root, speechCut, "<?php // changed")
+	if err := removeCoreCopy(filepath.Join(root, filepath.FromSlash(speechCut)), speechCut, sums.MD5); err == nil || !exists(root) {
+		t.Fatalf("removed a changed file: %v", err)
 	}
 }

@@ -48,6 +48,7 @@ func AgentManifestHandler(w http.ResponseWriter, r *http.Request) {
 		CollectUsers:               true,
 		ScanIntervalMinutes:        config.AgentScanIntervalMinutes(),
 		ContentScanIntervalMinutes: config.AgentContentScanIntervalMinutes(),
+		RemoveTruncatedCore:        !config.Cfg.AgentTruncatedCoreCleanupDisabled,
 	}
 	for _, site := range sites {
 		// SpinupWP sites go through deploying -> deployed (or failed), and
