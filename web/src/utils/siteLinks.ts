@@ -28,11 +28,7 @@ function stripWww(domain: string): string {
 
 /** Whether a site is a non-production environment that can be linked. */
 export function isLinkableEnvironment(site: Site): boolean {
-	return (
-		site.environment === "staging" ||
-		site.environment === "development" ||
-		site.environment === "archived"
-	);
+	return isLinkableEnvironmentType(site.environment);
 }
 
 /** A site name for matching: lowercase, without hyphens. */
@@ -90,4 +86,69 @@ export function suggestProductionSites(
 			.sort((a, b) => a.domain.localeCompare(b.domain));
 	}
 	return [];
+}
+
+/** Whether sites of an environment can be linked to a production site. */
+export function isLinkableEnvironmentType(
+	environment: Site["environment"] | "",
+): boolean {
+	return (
+		environment === "staging" ||
+		environment === "development" ||
+		environment === "archived"
+	);
+}
+
+/** Production sites other sites can be linked to. */
+export function linkTargets(sites: Site[]): Site[] {
+	return sites.filter(
+		(s) => s.environment === "production" && !s.production_site_id,
+	);
+}
+
+const ENV_ORDER: Record<string, number> = {
+	production: 0,
+	staging: 1,
+	development: 2,
+	archived: 3,
+};
+
+/**
+ * A site's environments: its production site first, then the sites linked
+ * to it by environment and domain. Empty when the site is in no group.
+ */
+export function environmentGroup(site: Site, sites: Site[]): Site[] {
+	const prod =
+		site.environment === "production"
+			? site
+			: site.production_site_id
+				? sites.find((s) => s.id === site.production_site_id)
+				: undefined;
+	if (!prod) return [];
+	const linked = sites
+		.filter((s) => s.production_site_id === prod.id)
+		.sort(
+			(a, b) =>
+				(ENV_ORDER[a.environment ?? ""] ?? 9) -
+					(ENV_ORDER[b.environment ?? ""] ?? 9) ||
+				a.domain.localeCompare(b.domain),
+		);
+	return linked.length ? [prod, ...linked] : [];
+}
+
+/**
+ * Unlinked staging, development and archived sites whose domain points at
+ * the production site.
+ */
+export function suggestLinkedSites(production: Site, sites: Site[]): Site[] {
+	const targets = linkTargets(sites);
+	return sites.filter(
+		(s) =>
+			s.id !== production.id &&
+			isLinkableEnvironment(s) &&
+			!s.production_site_id &&
+			suggestProductionSites(s, targets).some(
+				(p) => p.id === production.id,
+			),
+	);
 }

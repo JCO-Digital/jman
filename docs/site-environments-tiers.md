@@ -22,16 +22,24 @@ links to and from it.
 
 ### In the web UI
 
-The site detail's **Environments** card shows the production site and its
-linked sites, from either side, with each one's server, WordPress version
-and last update. Below it, **Version differences** compares WordPress core,
-PHP and every plugin across them, production first: a newer version than
-production is green, an older one amber, a missing plugin "—", and an
-inactive copy is marked. "Only differences" (on by default) hides the rows
-that match everywhere.
+A site's environment, its tier (production sites) and its links are
+edited together in the **Edit environment** modal, opened from the site
+detail's header. Nothing changes until Save. An environment change that the
+links no longer fit unlinks them on save, and the modal says which: a
+production site made staging loses its linked sites, a staging site made
+unclassified its production site.
 
-Links are made by hand from the card, which also suggests them for
-unlinked sites from the domains:
+The site detail's **Environments** tab, shown only when the site has linked
+environments, lists the production site and its linked sites, from either
+side, with each one's server, WordPress and PHP version and last update.
+Below it, **Version differences** compares WordPress core, PHP and every
+plugin across them, production first: a newer version than production is
+green, an older one amber, a missing plugin "—", and an inactive copy is
+marked. "Only differences" (on by default) hides the rows that match
+everywhere.
+
+The modal suggests links for unlinked sites from the domains, and the
+site's overview says when there's a suggestion:
 
 | Linked site | Production site |
 | --- | --- |
@@ -40,7 +48,7 @@ unlinked sites from the domains:
 | `sitename.dev.bojaco.com`, `sitename.staging.bojaco.com` | every production site named `sitename`: `sitename.fi`, `www.sitename.com` |
 
 Names match ignoring case and hyphens (`site-name.dev.bojaco.com` →
-`sitename.fi`). When several production sites match, the card offers each.
+`sitename.fi`). When several production sites match, the modal offers each.
 
 The sites list shows "staging of example.com" under a linked site's domain.
 
