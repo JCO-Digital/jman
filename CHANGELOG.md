@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.58.0 (2026-12-15)
+
+#### Features
+
+- agent: remove core-truncated leftovers once core is whole again (ee183be)
+- ui: edit a site's environment in a modal, compare in its own tab (651f5b8)
+
 ## 7.57.0 (2026-12-14)
 
 #### Features
