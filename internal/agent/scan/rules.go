@@ -270,6 +270,9 @@ const (
 	ClearedReplaced = "replaced"
 	ClearedOwner    = "now owned by the site's owner"
 	ClearedReadable = "now readable"
+	// ClearedByAgent is a core-truncated leftover the agent removed (see
+	// Options.RemoveTruncatedCore).
+	ClearedByAgent = "removed by jman-agent: core is whole again"
 )
 
 // Cleared returns what the previous baseline flagged that the walk shows

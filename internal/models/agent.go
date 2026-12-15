@@ -101,6 +101,11 @@ type AgentManifest struct {
 	// its PHP files for malicious code. Scans at least a day apart run
 	// between midnight and 06:00 server time. Zero means don't.
 	ContentScanIntervalMinutes int `json:"content_scan_interval_minutes,omitempty"`
+	// RemoveTruncatedCore lets a site's scan remove core files left
+	// under cut-short names (core-truncated) once core is whole again.
+	// jman-api versions that predate it don't send it, and the agent
+	// removes nothing.
+	RemoveTruncatedCore bool `json:"remove_truncated_core,omitempty"`
 }
 
 // TrafficTopEntry is a single ranked entry (a page path or a referrer) in a

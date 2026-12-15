@@ -194,7 +194,7 @@ func collectScansForSites(ctx context.Context, stateDir string, manifest *models
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			result, state := scanSite(ctx, stateDir, site, time.Duration(manifest.ContentScanIntervalMinutes)*time.Minute)
+			result, state := scanSite(ctx, stateDir, site, time.Duration(manifest.ContentScanIntervalMinutes)*time.Minute, manifest.RemoveTruncatedCore)
 			mu.Lock()
 			results[site.SiteID] = result
 			states[site.SiteID] = state
@@ -248,9 +248,10 @@ func contentDue(prev *scan.State, interval time.Duration, now time.Time) bool {
 
 // scanSite scans one site as its owner and compares the result with its
 // baseline, searching all its PHP files for malicious code when that's due
-// (see contentDue). It returns the scan to report and the new baseline,
-// which is nil when the scan failed.
-func scanSite(ctx context.Context, stateDir string, site models.AgentManifestSite, contentInterval time.Duration) (*models.AgentScan, *scan.State) {
+// (see contentDue), and removing the core files left under cut-short names
+// when removeTruncated is set. It returns the scan to report and the new
+// baseline, which is nil when the scan failed.
+func scanSite(ctx context.Context, stateDir string, site models.AgentManifestSite, contentInterval time.Duration, removeTruncated bool) (*models.AgentScan, *scan.State) {
 	start := time.Now()
 	result := &models.AgentScan{ScannedAt: start.UTC().Format(time.RFC3339), RuleSetVersion: scan.RuleSetVersion}
 	fail := func(err error) (*models.AgentScan, *scan.State) {
@@ -278,6 +279,7 @@ func scanSite(ctx context.Context, stateDir string, site models.AgentManifestSit
 	opts := scanOptions(ctx, prev, site.Domain)
 	opts.Content = contentDue(prev, contentInterval, start)
 	opts.Home = homeOf(id)
+	opts.RemoveTruncatedCore = removeTruncated
 	if opts.Hashes, err = scan.LoadHashes(stateDir, site.SiteID); err != nil {
 		verb.LogPrintf(verb.Normal, "Discarding the kept file hashes of %s: %v", site.Domain, err)
 	}
@@ -296,6 +298,12 @@ func scanSite(ctx context.Context, stateDir string, site models.AgentManifestSit
 	}
 	for _, note := range walk.PluginNotes {
 		verb.LogPrintf(verb.Verbose, "%s: plugin not checked: %s", site.Domain, note)
+	}
+	for _, p := range walk.Removed {
+		verb.LogPrintf(verb.Normal, "%s: removed %s, a core file left under a cut-short name", site.Domain, p)
+	}
+	for _, msg := range walk.RemoveErrors {
+		verb.LogPrintf(verb.Normal, "%s: failed to remove a core file left under a cut-short name: %s", site.Domain, msg)
 	}
 	scan.CarryChecksums(prev, walk)
 	addUserEntries(walk, id)
@@ -324,6 +332,7 @@ func scanSite(ctx context.Context, stateDir string, site models.AgentManifestSit
 		result.Findings = scan.Evaluate(prev.Entries, walk.Entries, id.UID, userName)
 		result.Cleared = clearedSince(prev, walk, id, sitePath)
 	}
+	result.Cleared = removedCleared(result.Cleared, walk.Removed)
 	result.DurationMs = time.Since(start).Milliseconds()
 	if len(result.Findings) > 0 || result.Rebaselined {
 		verb.LogPrintf(verb.Verbose, "%s: scanned %d file(s), %d finding(s), rebaselined=%t", site.Domain, result.Entries, len(result.Findings), result.Rebaselined)
@@ -353,6 +362,32 @@ func clearedSince(prev *scan.State, walk *scan.Result, id siteIdentity, sitePath
 	cleared := scan.Cleared(prev.Entries, walk.Entries, id.UID, walk.Omitted == 0, exists)
 	if len(cleared) > maxScanCleared {
 		cleared = cleared[:maxScanCleared]
+	}
+	return cleared
+}
+
+// removedCleared marks the files the walk removed as cleared by the agent,
+// adding the ones the previous baseline didn't flag (or that a re-baseline
+// doesn't compare), so jman-api closes any finding for them and says who
+// removed them.
+func removedCleared(cleared []models.ScanCleared, removed []string) []models.ScanCleared {
+	if len(removed) == 0 {
+		return cleared
+	}
+	isRemoved := make(map[string]bool, len(removed))
+	for _, p := range removed {
+		isRemoved[p] = true
+	}
+	for i, c := range cleared {
+		if isRemoved[c.Path] {
+			cleared[i].Detail = scan.ClearedByAgent
+			delete(isRemoved, c.Path)
+		}
+	}
+	for _, p := range removed {
+		if isRemoved[p] {
+			cleared = append(cleared, models.ScanCleared{Path: p, Rule: scan.RuleCoreTruncated, Detail: scan.ClearedByAgent})
+		}
 	}
 	return cleared
 }

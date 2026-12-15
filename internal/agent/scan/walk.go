@@ -113,6 +113,10 @@ type Result struct {
 	// checksums, for the next walk (Options.Hashes). The agent keeps them;
 	// they aren't reported.
 	Hashes map[string]FileHash `json:"hashes,omitempty"`
+	// Removed are the files the walk removed (see removeTruncatedCore),
+	// and RemoveErrors why it couldn't remove others.
+	Removed      []string `json:"removed,omitempty"`
+	RemoveErrors []string `json:"remove_errors,omitempty"`
 }
 
 // Walk looks through the site directory root and records the files that
@@ -163,6 +167,8 @@ func Walk(root string, ownerUID uint32, opts Options) (*Result, error) {
 	// checksumOnly holds the entries recorded only for the checksum rules.
 	checksumOnly := map[string]bool{}
 	coreModified := 0
+	// coreVerified holds the core files that match their checksums.
+	coreVerified := map[string]bool{}
 	pluginModified := map[string]int{}
 	pluginUnknown := map[string]int{}
 	tracked, other := 0, 0
@@ -245,8 +251,11 @@ func Walk(root string, ownerUID uint32, opts Options) (*Result, error) {
 					return sum, ok
 				})
 			}
-			if e.Checksum == RuleCoreModified {
+			switch _, known := sums[rel]; {
+			case e.Checksum == RuleCoreModified:
 				coreModified++
+			case e.Checksum == "" && known:
+				coreVerified[rel] = true
 			}
 		}
 		if e.Checksum != "" {
@@ -347,6 +356,11 @@ func Walk(root string, ownerUID uint32, opts Options) (*Result, error) {
 		res.dropChecksums(checksumOnly, func(e Entry) bool { return isCoreRule(e.Checksum) })
 		res.CoreChecked = false
 		res.CoreNote = fmt.Sprintf("%d core files differ from the checksums of WordPress %s (%s); an update in progress?", coreModified, res.CoreVersion, res.CoreLocale)
+	} else if opts.RemoveTruncatedCore && res.CoreChecked {
+		res.removeTruncatedCore(root, ownerUID, sums, coreVerified)
+		for _, p := range res.Removed {
+			delete(hashes.new, p)
+		}
 	}
 	for slug := range pluginSums {
 		var note string

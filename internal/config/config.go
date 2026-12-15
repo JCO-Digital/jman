@@ -100,6 +100,10 @@ type AppConfig struct {
 	// searches all its PHP files for malicious code (default 1440, a day,
 	// run at night; negative turns it off).
 	AgentContentScanInterval int `toml:"agentContentScanInterval" mapstructure:"agentContentScanInterval"`
+	// AgentTruncatedCoreCleanupDisabled stops jman-agent removing the core
+	// files a site has left under cut-short names (core-truncated) once
+	// its core is whole again.
+	AgentTruncatedCoreCleanupDisabled bool `toml:"agentTruncatedCoreCleanupDisabled" mapstructure:"agentTruncatedCoreCleanupDisabled"`
 	// ScanSlackSeverity and ScanPagerDutySeverity are the lowest severity of
 	// a scan finding that alerts in Slack (default "high") and PagerDuty
 	// (default "critical"); "off" turns that alert off. Findings below both
@@ -301,6 +305,7 @@ func loadConfig() error {
 	viper.SetDefault("monitorDisabled", false)
 	viper.SetDefault("refreshDisabled", false)
 	viper.SetDefault("wpEnvironmentSyncDisabled", false)
+	viper.SetDefault("agentTruncatedCoreCleanupDisabled", false)
 	viper.SetDefault("refreshFastInterval", 5)
 	viper.SetDefault("refreshSlowInterval", 30)
 	viper.SetDefault("cvssThreshold", 7.0)
@@ -343,57 +348,58 @@ func loadConfig() error {
 	// Explicitly bind environment variables for better control and clarity.
 	// This ensures that environment variables like JMAN_SLACKTOKEN correctly map to the slackToken key.
 	envBindings := map[string]string{
-		"tokenSpinup":                "TOKENSPINUP",
-		"slackToken":                 "SLACKTOKEN",
-		"slackChannel":               "SLACKCHANNEL",
-		"slackMonitorChannel":        "SLACKMONITORCHANNEL",
-		"slackTasksChannel":          "SLACKTASKSCHANNEL",
-		"slackSecurityChannel":       "SLACKSECURITYCHANNEL",
-		"scanSlackSeverity":          "SCANSLACKSEVERITY",
-		"agentScanInterval":          "AGENTSCANINTERVAL",
-		"agentContentScanInterval":   "AGENTCONTENTSCANINTERVAL",
-		"scanSnippetRetentionDays":   "SCANSNIPPETRETENTIONDAYS",
-		"scanPagerDutySeverity":      "SCANPAGERDUTYSEVERITY",
-		"pagerdutyRoutingKey":        "PAGERDUTYROUTINGKEY",
-		"pagerdutyEscalationMinutes": "PAGERDUTYESCALATIONMINUTES",
-		"pagerdutyEuRegion":          "PAGERDUTYEUREGION",
-		"monitorThreshold":           "MONITORTHRESHOLD",
-		"monitorTimeout":             "MONITORTIMEOUT",
-		"monitorCacheBypass":         "MONITORCACHEBYPASS",
-		"textDiffMuteDays":           "TEXTDIFFMUTEDAYS",
-		"textDiffQuery":              "TEXTDIFFQUERY",
-		"updateLog":                  "UPDATELOG",
-		"monitorDisabled":            "MONITORDISABLED",
-		"refreshDisabled":            "REFRESHDISABLED",
-		"refreshFastInterval":        "REFRESHFASTINTERVAL",
-		"refreshSlowInterval":        "REFRESHSLOWINTERVAL",
-		"cvssThreshold":              "CVSSTHRESHOLD",
-		"vulnThreshold":              "VULNTHRESHOLD",
-		"vulnDueCriticalDays":        "VULNDUECRITICALDAYS",
-		"vulnDueHighDays":            "VULNDUEHIGHDAYS",
-		"vulnDueMediumDays":          "VULNDUEMEDIUMDAYS",
-		"vulnDueLowDays":             "VULNDUELOWDAYS",
-		"knockdPorts":                "KNOCKDPORTS",
-		"knockdTimeout":              "KNOCKDTIMEOUT",
-		"allowedOrigins":             "ALLOWEDORIGINS",
-		"trustedProxies":             "TRUSTEDPROXIES",
-		"ignoreSites":                "IGNORESITES",
-		"webUrl":                     "WEBURL",
-		"minCliVersion":              "MINCLIVERSION",
-		"latestCliVersion":           "LATESTCLIVERSION",
-		"apiUrl":                     "APIURL",
-		"anthropicApiKey":            "ANTHROPICAPIKEY",
-		"hetznerApiTokens":           "HETZNERAPITOKENS",
-		"bojacoSitesUrl":             "BOJACOSITESURL",
-		"bojacoSitesToken":           "BOJACOSITESTOKEN",
-		"pluginZipUrlPrefixes":       "PLUGINZIPURLPREFIXES",
-		"aiEnabled":                  "AIENABLED",
-		"aiZdrConfirmed":             "AIZDRCONFIRMED",
-		"aiFake":                     "AIFAKE",
-		"aiDailyBudgetUsd":           "AIDAILYBUDGETUSD",
-		"nightlyCoreUpdates":         "NIGHTLYCOREUPDATES",
-		"nightlyCoreUpdateHour":      "NIGHTLYCOREUPDATEHOUR",
-		"nightlyPluginUpdates":       "NIGHTLYPLUGINUPDATES",
+		"tokenSpinup":                       "TOKENSPINUP",
+		"slackToken":                        "SLACKTOKEN",
+		"slackChannel":                      "SLACKCHANNEL",
+		"slackMonitorChannel":               "SLACKMONITORCHANNEL",
+		"slackTasksChannel":                 "SLACKTASKSCHANNEL",
+		"slackSecurityChannel":              "SLACKSECURITYCHANNEL",
+		"scanSlackSeverity":                 "SCANSLACKSEVERITY",
+		"agentScanInterval":                 "AGENTSCANINTERVAL",
+		"agentContentScanInterval":          "AGENTCONTENTSCANINTERVAL",
+		"agentTruncatedCoreCleanupDisabled": "AGENTTRUNCATEDCORECLEANUPDISABLED",
+		"scanSnippetRetentionDays":          "SCANSNIPPETRETENTIONDAYS",
+		"scanPagerDutySeverity":             "SCANPAGERDUTYSEVERITY",
+		"pagerdutyRoutingKey":               "PAGERDUTYROUTINGKEY",
+		"pagerdutyEscalationMinutes":        "PAGERDUTYESCALATIONMINUTES",
+		"pagerdutyEuRegion":                 "PAGERDUTYEUREGION",
+		"monitorThreshold":                  "MONITORTHRESHOLD",
+		"monitorTimeout":                    "MONITORTIMEOUT",
+		"monitorCacheBypass":                "MONITORCACHEBYPASS",
+		"textDiffMuteDays":                  "TEXTDIFFMUTEDAYS",
+		"textDiffQuery":                     "TEXTDIFFQUERY",
+		"updateLog":                         "UPDATELOG",
+		"monitorDisabled":                   "MONITORDISABLED",
+		"refreshDisabled":                   "REFRESHDISABLED",
+		"refreshFastInterval":               "REFRESHFASTINTERVAL",
+		"refreshSlowInterval":               "REFRESHSLOWINTERVAL",
+		"cvssThreshold":                     "CVSSTHRESHOLD",
+		"vulnThreshold":                     "VULNTHRESHOLD",
+		"vulnDueCriticalDays":               "VULNDUECRITICALDAYS",
+		"vulnDueHighDays":                   "VULNDUEHIGHDAYS",
+		"vulnDueMediumDays":                 "VULNDUEMEDIUMDAYS",
+		"vulnDueLowDays":                    "VULNDUELOWDAYS",
+		"knockdPorts":                       "KNOCKDPORTS",
+		"knockdTimeout":                     "KNOCKDTIMEOUT",
+		"allowedOrigins":                    "ALLOWEDORIGINS",
+		"trustedProxies":                    "TRUSTEDPROXIES",
+		"ignoreSites":                       "IGNORESITES",
+		"webUrl":                            "WEBURL",
+		"minCliVersion":                     "MINCLIVERSION",
+		"latestCliVersion":                  "LATESTCLIVERSION",
+		"apiUrl":                            "APIURL",
+		"anthropicApiKey":                   "ANTHROPICAPIKEY",
+		"hetznerApiTokens":                  "HETZNERAPITOKENS",
+		"bojacoSitesUrl":                    "BOJACOSITESURL",
+		"bojacoSitesToken":                  "BOJACOSITESTOKEN",
+		"pluginZipUrlPrefixes":              "PLUGINZIPURLPREFIXES",
+		"aiEnabled":                         "AIENABLED",
+		"aiZdrConfirmed":                    "AIZDRCONFIRMED",
+		"aiFake":                            "AIFAKE",
+		"aiDailyBudgetUsd":                  "AIDAILYBUDGETUSD",
+		"nightlyCoreUpdates":                "NIGHTLYCOREUPDATES",
+		"nightlyCoreUpdateHour":             "NIGHTLYCOREUPDATEHOUR",
+		"nightlyPluginUpdates":              "NIGHTLYPLUGINUPDATES",
 	}
 
 	for key, envVar := range envBindings {
