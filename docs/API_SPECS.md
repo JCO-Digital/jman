@@ -981,11 +981,32 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" https://jman.example.com/api
 run-backup && s=ok || s=fail
 curl -fsS -X POST -H "Authorization: Bearer $TOKEN" https://jman.example.com/api/checkin/$s --data "exit $?"
 ```
+### Alertmanager alerts (public)
+
+`POST /alerts/alertmanager` is a webhook receiver for Prometheus Alertmanager (notification version 4). Authenticate with a heartbeat check's check-in token, `Authorization: Bearer <token>`, like a check-in; normally the heartbeat check of the same monitoring, whose own alerts it then reports. Invalid tokens count towards the same rate limit as check-ins.
+
+- Each firing alert opens an incident of type `alert`, or updates the message and severity of its active one. A resolved alert resolves it. Alerts are told apart by the token's check and the alert's `fingerprint`.
+- Labels: `alertname` (the incident's `alert_name`); `severity`: `critical` also triggers PagerDuty (`jman-alert:incident:<id>`), `none` is ignored (for an always-firing heartbeat alert), anything else or missing is `warning` (Slack only); `host`, else `instance`, is what the alert is about (the incident's `domain`; else the check's name). The `summary` annotation, else `description`, is the message.
+- A new incident and a resolved one post to the monitor Slack channel. Acknowledging stops the PagerDuty page. Closing an incident whose alert still fires opens a new one on Alertmanager's next notification of it (`repeat_interval`).
+- Response: `{"ok": true, "opened": 1, "updated": 0, "resolved": 0, "ignored": 0}`.
+
+```yaml
+# alertmanager.yml
+receivers:
+  - name: jman
+    webhook_configs:
+      - url: https://jman.example.com/api/alerts/alertmanager
+        send_resolved: true
+        http_config:
+          authorization:
+            credentials_file: /etc/prometheus/jman-heartbeat.token
+```
+
 `POST /monitor/checks/{id}/pause` (Protected: `edit`): pauses a check. An active incident is resolved, its PagerDuty alert resolved, and a "paused" message posted to Slack. Optional body `{"reason": "..."}`.
 `POST /monitor/checks/{id}/resume` (Protected: `edit`)
 `POST /incidents/{id}/pause` (Protected: `edit`): pauses the incident's check, resolving the incident.
 
-Incidents have a `type`: `uptime`, or `security` for a site's file scan findings (see File Scans), which also carry `site_id`, `severity` and, when it's critical because its findings correlate, `escalation` (why). `GET /incidents` returns uptime incidents unless `?type=security` or `?type=all`, and `active_by_type` splits `active_count` by type.
+Incidents have a `type`: `uptime`; `security` for a site's file scan findings (see File Scans), which also carry `site_id`, `severity` and, when it's critical because its findings correlate, `escalation` (why); or `alert` for an Alertmanager alert, with `alert_name` and `severity` (`warning` or `critical`). `GET /incidents` returns uptime incidents unless `?type=` names others (several separated by commas, e.g. `uptime,alert`) or is `all`, and `active_by_type` splits `active_count` by type.
 
 Monitor history, statuses and incidents carry the `check_id` they belong to. Every site has a default check (path `/`, expecting HTML), created automatically; a check whose site is gone is marked `orphaned_at` and no longer runs (its active incident is resolved, as when pausing). PagerDuty alerts are keyed by check ID (`jman-monitor:check:<id>`).
 

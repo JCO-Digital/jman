@@ -12,10 +12,13 @@ const (
 
 // Incident types. An uptime incident follows a monitor check's outage; a
 // security incident groups a site's file scan findings and only a person
-// closes it.
+// closes it; an alert incident follows one alert from a Prometheus
+// Alertmanager (POST /api/alerts/alertmanager) and resolves when the alert
+// does.
 const (
 	IncidentTypeUptime   = "uptime"
 	IncidentTypeSecurity = "security"
+	IncidentTypeAlert    = "alert"
 )
 
 // Incident represents an outage of a monitored site, or a security
@@ -39,6 +42,11 @@ type Incident struct {
 	ResolvedBy     *string    `json:"resolved_by,omitempty"`
 	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
 	PDTriggered    bool       `json:"pd_triggered"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	// AlertName is an alert incident's alert (Alertmanager's alertname).
+	AlertName string `json:"alert_name,omitempty"`
+	// AlertKey identifies an alert incident's alert: the reporting
+	// heartbeat check and the alert's fingerprint.
+	AlertKey  string    `json:"-"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }

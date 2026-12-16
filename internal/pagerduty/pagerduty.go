@@ -162,3 +162,32 @@ func ResolveSecurityEvent(incidentID int64) error {
 		DedupKey:    SecurityDedupKey(incidentID),
 	})
 }
+
+// AlertDedupKey returns the PagerDuty dedup_key for an alert incident.
+func AlertDedupKey(incidentID int64) string {
+	return fmt.Sprintf("jman-alert:incident:%d", incidentID)
+}
+
+// TriggerAlertEvent sends a critical "trigger" event for an alert incident.
+// source names what the alert is about (a site or a server).
+func TriggerAlertEvent(incidentID int64, source, summary string) error {
+	return sendEvent(event{
+		RoutingKey:  config.Cfg.TokenPagerDuty,
+		EventAction: "trigger",
+		DedupKey:    AlertDedupKey(incidentID),
+		Payload: &eventPayload{
+			Summary:  summary,
+			Source:   source,
+			Severity: SeverityCritical,
+		},
+	})
+}
+
+// ResolveAlertEvent sends a "resolve" event for an alert incident.
+func ResolveAlertEvent(incidentID int64) error {
+	return sendEvent(event{
+		RoutingKey:  config.Cfg.TokenPagerDuty,
+		EventAction: "resolve",
+		DedupKey:    AlertDedupKey(incidentID),
+	})
+}

@@ -19,7 +19,7 @@ export const useIncidentStore = defineStore("incidents", () => {
 	async function fetchActiveIncidents(page: number = 1, limit: number = 50) {
 		try {
 			const res = await apiFetch(
-				`${BASE_URL}/incidents?type=uptime&filter=active&page=${page}&limit=${limit}`,
+				`${BASE_URL}/incidents?type=uptime,alert&filter=active&page=${page}&limit=${limit}`,
 			);
 			if (!res.ok) {
 				if (res.status === 401) {
@@ -45,7 +45,7 @@ export const useIncidentStore = defineStore("incidents", () => {
 		isLoading.value = true;
 		try {
 			const res = await apiFetch(
-				`${BASE_URL}/incidents?type=uptime&filter=history&page=${page}&limit=${limit}`,
+				`${BASE_URL}/incidents?type=uptime,alert&filter=history&page=${page}&limit=${limit}`,
 			);
 			if (!res.ok) {
 				if (res.status === 401) {

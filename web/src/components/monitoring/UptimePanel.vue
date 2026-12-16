@@ -44,7 +44,9 @@ const sections = computed<Section<SectionKey>[]>(() => [
 	{
 		key: "incidents",
 		label: "Incidents",
-		count: incidentStore.activeByType.uptime ?? 0,
+		count:
+			(incidentStore.activeByType.uptime ?? 0) +
+			(incidentStore.activeByType.alert ?? 0),
 	},
 	{ key: "checks", label: "Checks" },
 	{ key: "history", label: "History" },
@@ -168,7 +170,9 @@ async function handleAcknowledge(incident: Incident) {
 	try {
 		await incidentStore.acknowledgeIncident(incident.id);
 		toastStore.addToast(
-			`Acknowledged outage for ${incident.domain}`,
+			incident.type === "alert"
+				? `Acknowledged ${incident.alert_name} on ${incident.domain}`
+				: `Acknowledged outage for ${incident.domain}`,
 			"success",
 		);
 	} catch (err: unknown) {
@@ -183,7 +187,9 @@ async function handleAcknowledge(incident: Incident) {
 async function handleClose(incident: Incident) {
 	if (
 		!(await confirm(
-			`Close the incident for ${incident.domain}? If the site is still down, it will re-alert.`,
+			incident.type === "alert"
+				? `Close the incident for ${incident.alert_name} on ${incident.domain}? If the alert is still firing, it will re-alert.`
+				: `Close the incident for ${incident.domain}? If the site is still down, it will re-alert.`,
 			{ confirmLabel: "Close incident" },
 		))
 	) {
@@ -294,6 +300,16 @@ const canEdit = computed(() => authStore.canEdit);
 									{{ inc.domain }}
 								</RouterLink>
 								<span v-else>{{ inc.domain }}</span>
+								<span
+									v-if="inc.type === 'alert'"
+									class="alert-tag"
+									:class="{
+										'alert-critical':
+											inc.severity === 'critical',
+									}"
+									title="Alert from Prometheus"
+									>{{ inc.alert_name }}</span
+								>
 							</td>
 							<td>
 								<span
@@ -347,6 +363,13 @@ const canEdit = computed(() => authStore.canEdit);
 									class="pd-tag pd-cancelled"
 								>
 									✋ Cancelled (Acked)
+								</span>
+								<span
+									v-else-if="inc.type === 'alert'"
+									class="pd-tag pd-waiting"
+									title="Only critical alerts page"
+								>
+									Slack only
 								</span>
 								<span v-else class="pd-tag pd-waiting">
 									⏳ 10m buffer
@@ -433,6 +456,16 @@ const canEdit = computed(() => authStore.canEdit);
 									{{ inc.domain }}
 								</RouterLink>
 								<span v-else>{{ inc.domain }}</span>
+								<span
+									v-if="inc.type === 'alert'"
+									class="alert-tag"
+									:class="{
+										'alert-critical':
+											inc.severity === 'critical',
+									}"
+									title="Alert from Prometheus"
+									>{{ inc.alert_name }}</span
+								>
 							</td>
 							<td>
 								<span
@@ -647,6 +680,22 @@ const canEdit = computed(() => authStore.canEdit);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.alert-tag {
+	display: inline-block;
+	margin-left: 8px;
+	padding: 1px 6px;
+	border-radius: 4px;
+	font-size: 12px;
+	font-weight: 500;
+	background: rgba(234, 179, 8, 0.12);
+	color: #ca8a04;
+}
+
+.alert-tag.alert-critical {
+	background: rgba(220, 38, 38, 0.12);
+	color: var(--danger, #dc2626);
 }
 
 .pd-tag {
