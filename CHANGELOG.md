@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.59.0 (2026-12-16)
+
+#### Features
+
+- monitor: heartbeat checks with the heartbeat off; paused alert sources (0cf44c4)
+- monitor: incidents from Prometheus Alertmanager alerts (ef1544d)
+
 ## 7.58.0 (2026-12-15)
 
 #### Features
