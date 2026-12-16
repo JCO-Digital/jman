@@ -1,0 +1,206 @@
+# Incidents
+
+Planned 2026-12-16. Bigger incidents are handled today with a Slack workflow
+that creates a channel and invites people. jman takes this over: an incident
+is opened by a person, worked in jman and its own Slack channel, and closed
+with a report.
+
+Not built yet. This document is the plan; update it as phases land.
+
+## Terms
+
+jman's `incidents` table already holds **alerts**: uptime, security and
+Alertmanager incidents that open and resolve themselves. The new feature is
+called **incidents** in the UI and `major_incidents` in the code and
+database. The existing ones are renamed **alerts** in the UI only; the
+`incidents` table and its API keep their names.
+
+## Decisions
+
+- **Always opened by a person.** Anyone with the `edit` level or higher
+  starts one, from scratch or by escalating an alert. Nothing opens an
+  incident automatically.
+- **Escalation links alerts.** "Escalate" on an alert opens the incident form
+  filled in from the alert and links the two. Several alerts can link to one
+  incident (a server dies and ten sites go down). An alert can also be linked
+  to an incident that is already open.
+- **Visible to the incident's team and admins.** The team is the lead, the
+  members and whoever opened it. Other users don't see the incident; an alert
+  linked to one shows only that it was escalated.
+- **Every incident gets a Slack channel.** The channel ID ties Slack messages
+  to the incident, so people can work in Slack or in jman and both count.
+  Inviting the team is optional. The channel is private, matching the
+  visibility above.
+- **The channel is archived on close** and unarchived on reopen.
+- **Severity is the alert scale:** `warning` or `critical`. A critical
+  incident pages through PagerDuty, as critical alerts do.
+- **Lead and team are jman users.** Slack is reached through each user's
+  `slack_id` setting. Without one, jman falls back to mentioning the user by
+  name in the incident channel.
+- **The clock is two timeline markers.** `opened` and `closed` entries have
+  an editable time, so "it actually started at 02:10" is recorded by moving
+  the marker. They don't have to be the first and last entries. Time to
+  closure is `closed` minus `opened`.
+- **Reopening is allowed.** It adds another `opened`/`closed` pair. Time to
+  closure is the sum of the open periods; the report shows each period.
+- **The lead is nagged when nothing happens.** After X minutes without
+  activity jman sends the lead a direct message in Slack, or with no
+  `slack_id` an @mention in the incident channel. X is a setting per
+  severity. Any timeline entry from jman or any message in the channel is
+  activity.
+- **The report is a template**, filled in at close, and exported as PDF.
+- **AI is advisory** and goes through the AI gateway (`docs/ai-gateway.md`):
+  its agents suggest and draft, people decide. Channel messages can hold
+  personal data, so these agents are never batched.
+
+## Data
+
+All in `api.db`.
+
+### `major_incidents`
+
+| Column | Notes |
+| --- | --- |
+| `id` | Integer; shown as `INC-<id>` |
+| `title`, `description`, `impact` | Text |
+| `severity` | `warning` or `critical` |
+| `status` | `open`, `monitoring` or `closed` |
+| `lead` | jman username |
+| `slack_channel_id` | Empty until the channel is created |
+| `pagerduty_dedup_key` | Set when paged |
+| `report_*` | The report fields (see Report) |
+| `created_by`, `created_at`, `updated_at` | |
+
+`major_incident_members (incident_id, username)` holds the team. The lead and
+the creator are always members.
+
+### `major_incident_events`: the timeline
+
+| Column | Notes |
+| --- | --- |
+| `id`, `incident_id` | |
+| `kind` | `opened`, `closed`, `update`, `slack_message`, `status`, `severity`, `lead`, `member`, `alert_linked`, `nag`, `ai_draft` |
+| `occurred_at` | When it happened; editable for `opened`, `closed` and `update` |
+| `recorded_at` | When jman stored it; never changes |
+| `author` | jman username, or the Slack user for `slack_message` |
+| `text` | |
+| `data` | JSON for the kind: old and new value, alert ID, Slack `ts` |
+
+The last activity, which the nag counts from, is the newest `recorded_at`
+of a person's entry (not `nag`, not `ai_draft`).
+
+### Alerts
+
+The `incidents` table gets `major_incident_id`, `0` when not escalated.
+
+## Flow
+
+1. **Start.** The form takes title, description, impact, severity, lead,
+   team and "invite the team to the channel". Escalating fills it in from the
+   alert. Saving:
+   - creates the incident and its `opened` marker;
+   - creates the private channel `inc-<id>-<slug of title>` and posts the
+     summary with a link to jman; invites the team when asked, and always the
+     lead;
+   - announces the incident in `slackMonitorChannel`: its ID, severity and
+     lead only, with no title or details, because of the visibility rule;
+   - pages when critical.
+2. **Work.** Updates written in jman go to the timeline and are posted to
+   the channel. Messages in the channel come to the timeline as
+   `slack_message`. Status, severity, lead and team changes are logged as
+   entries and posted.
+3. **Nag** when nothing happens for X minutes, repeated every X minutes until
+   there's activity or the incident is closed. Paused while `monitoring`?
+   (open question)
+4. **Close.** Fill in the report; the `closed` marker is added, PagerDuty is
+   resolved, the channel archived. Linked alerts stay as they are; they
+   resolve on their own.
+5. **Reopen.** A new `opened` marker, the channel is unarchived, the nag
+   restarts.
+
+## Report
+
+Sections, each a text field filled in at close:
+
+- Summary
+- Impact
+- Timeline: built from the timeline entries, with entries chosen to show or
+  hide
+- Root cause
+- Resolution
+- Follow-ups
+
+Plus the header: ID, title, severity, lead, team, open periods and time to
+closure.
+
+**PDF** comes from a print-styled report page in the web UI, saved as PDF by
+the browser. No new dependencies, and the PDF matches the page. If jman has
+to produce PDF files itself later (email, API), the options are a Go PDF
+library or headless Chromium.
+
+## Slack
+
+jman's Slack today only posts messages (`internal/slack`, `slack-go`). This
+needs the bot to create channels and read their messages.
+
+- **Socket Mode** (`slack-go/socketmode`): jman opens a websocket to Slack
+  and receives events over it. No public events endpoint, no request
+  signing. Needs an app-level token (`xapp-…`, scope `connections:write`),
+  a new config `slackAppToken`.
+- **Bot scopes added:** `groups:write` (create, invite, archive private
+  channels), `groups:history` (read their messages), `chat:write` (has it),
+  `im:write` (direct messages to the lead), `users:read`.
+- **Events:** `message.groups`, for channels the bot is in. Messages in a
+  channel that belongs to an incident become timeline entries; edits and
+  deletions update them. Bot messages (jman's own) are skipped.
+- **Only one jman runs Socket Mode**, the API server.
+- **Slack IDs:** users without `slack_id` keep working through the fallback.
+  `users.toml` has no email addresses, so automatic lookup
+  (`users.lookupByEmail`, scope `users:read.email`) would need an email field
+  on users first: left for later.
+
+## AI
+
+Agents in `internal/ai/agents`, run through the gateway:
+
+- `incident-severity`: suggests severity from the form's title, description
+  and impact (replaces today's classification in the Slack workflow).
+- `incident-report`: drafts the report sections from the timeline at close.
+- `incident-summary`: a status summary on request, posted to the channel as
+  an `ai_draft` entry.
+
+## Access
+
+| Action | Who |
+| --- | --- |
+| See an incident and its report | Its team, admins |
+| Start an incident, escalate an alert | `edit` and higher |
+| Write updates, change status, link alerts | Its team, admins |
+| Change lead or team, close, reopen, edit markers | The lead, admins |
+
+Changes to an incident are checked against its team on every request, not
+just in the UI.
+
+## Phases
+
+0. **Before this:** heartbeat checks with the heartbeat off, for alert
+   sources that have no heartbeat, and alerts on paused checks ignored.
+   Separate change.
+1. **Incidents in jman:** the tables, the API, start and escalate, the
+   timeline, close and reopen, the report page with PDF via print,
+   announcements in `slackMonitorChannel`, PagerDuty. Usable on its own.
+2. **Slack channel:** Socket Mode, channel create, invite and archive,
+   channel messages in the timeline, updates posted to the channel. Needs the
+   Slack app's new scopes and the app-level token.
+3. **Nag loop.**
+4. **AI agents.**
+
+## Open questions
+
+- Is the nag paused while the status is `monitoring`?
+- Default nag intervals per severity: proposal 15 minutes for critical, 60
+  for warning.
+- Who can see the announcement in `slackMonitorChannel`: is the ID, severity
+  and lead fine, or nothing at all?
+- Should the team be able to add people who aren't jman users to the Slack
+  channel? They would show up in the timeline by Slack name only.
