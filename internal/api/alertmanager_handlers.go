@@ -46,6 +46,9 @@ type AlertmanagerResponse struct {
 	Updated  int  `json:"updated"`
 	Resolved int  `json:"resolved"`
 	Ignored  int  `json:"ignored"`
+	// Paused is true when the token's check is paused: its firing alerts
+	// are ignored, resolved ones still close what is open.
+	Paused bool `json:"paused,omitempty"`
 }
 
 // AlertmanagerHandler handles POST /api/alerts/alertmanager, a Prometheus
@@ -104,10 +107,18 @@ func AlertmanagerHandler(limiter *LoginRateLimiter) http.HandlerFunc {
 			return
 		}
 
-		resp := AlertmanagerResponse{OK: true}
+		// A paused check mutes its source: firing alerts are accepted and
+		// ignored, like check-ins to a paused check. Resolved alerts still
+		// close incidents opened before the pause.
+		paused := !check.Enabled || check.OrphanedAt != nil
+		resp := AlertmanagerResponse{OK: true, Paused: paused}
 		alertIncidentMu.Lock()
 		defer alertIncidentMu.Unlock()
 		for _, a := range payload.Alerts {
+			if paused && a.Status != "resolved" {
+				resp.Ignored++
+				continue
+			}
 			switch handleAlert(check, a) {
 			case alertOpened:
 				resp.Opened++

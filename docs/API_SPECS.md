@@ -964,6 +964,7 @@ A check with `"type": "heartbeat"` is told a job ran rather than probing anythin
 
 - It goes down when no check-in finished within `interval_seconds` + `grace_seconds` of the last one, or after `fail_threshold` failed check-ins in a row (default 1). The next OK check-in brings it back up.
 - A new check waits for its first check-in before it can alert.
+- `interval_seconds` is required. `0` turns the heartbeat off (`grace_seconds` must then be 0): the check never misses a deadline and goes down only after `fail_threshold` failed check-ins. Use it for a source that only sends alerts (see Alertmanager alerts), or a job that reports only failures. Otherwise `interval_seconds` is 60 seconds to 366 days.
 - The create response includes `token`, the check-in token, shown this once. Other responses only carry `token_prefix` and `token_created_at`.
 - `POST /monitor/checks/{id}/token` (Protected: `edit`) issues a new token, replacing the old one, and returns it once.
 - `name` is required. Host, path, expectation, assertion and cache bypass don't apply, and `type` can't be changed later.
@@ -983,11 +984,12 @@ curl -fsS -X POST -H "Authorization: Bearer $TOKEN" https://jman.example.com/api
 ```
 ### Alertmanager alerts (public)
 
-`POST /alerts/alertmanager` is a webhook receiver for Prometheus Alertmanager (notification version 4). Authenticate with a heartbeat check's check-in token, `Authorization: Bearer <token>`, like a check-in; normally the heartbeat check of the same monitoring, whose own alerts it then reports. Invalid tokens count towards the same rate limit as check-ins.
+`POST /alerts/alertmanager` is a webhook receiver for Prometheus Alertmanager (notification version 4). Authenticate with a heartbeat check's check-in token, `Authorization: Bearer <token>`, like a check-in: normally the heartbeat check of the same monitoring, or for a system without a heartbeat, a check with the heartbeat off (`interval_seconds: 0`). Invalid tokens count towards the same rate limit as check-ins.
 
 - Each firing alert opens an incident of type `alert`, or updates the message and severity of its active one. A resolved alert resolves it. Alerts are told apart by the token's check and the alert's `fingerprint`.
 - Labels: `alertname` (the incident's `alert_name`); `severity`: `critical` also triggers PagerDuty (`jman-alert:incident:<id>`), `none` is ignored (for an always-firing heartbeat alert), anything else or missing is `warning` (Slack only); `host`, else `instance`, is what the alert is about (the incident's `domain`; else the check's name). The `summary` annotation, else `description`, is the message.
 - A new incident and a resolved one post to the monitor Slack channel. Acknowledging stops the PagerDuty page. Closing an incident whose alert still fires opens a new one on Alertmanager's next notification of it (`repeat_interval`).
+- Pausing the check mutes its source: firing alerts are ignored, while resolved alerts still resolve incidents opened before the pause. The response then has `"paused": true`.
 - Response: `{"ok": true, "opened": 1, "updated": 0, "resolved": 0, "ignored": 0}`.
 
 ```yaml
