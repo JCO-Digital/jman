@@ -21,7 +21,11 @@ const toastStore = useToastStore();
 const loading = ref(false);
 const scannedSites = ref<number | null>(null);
 
-const uptimeCount = computed(() => incidentStore.activeByType.uptime ?? 0);
+const uptimeCount = computed(
+	() =>
+		(incidentStore.activeByType.uptime ?? 0) +
+		(incidentStore.activeByType.alert ?? 0),
+);
 const securityCount = computed(() => scanStore.activeIncidents.length);
 const uptimeTop = computed(() => incidentStore.activeIncidents.slice(0, topN));
 // Critical and high incidents first, then the newest.
@@ -106,6 +110,9 @@ function since(iso: string): string {
 						class="item-link"
 					>
 						<span class="font-medium">{{ inc.domain }}</span>
+						<span v-if="inc.type === 'alert'" class="sub-text">{{
+							inc.alert_name
+						}}</span>
 						<span
 							v-if="inc.status === 'acknowledged'"
 							class="status-badge badge-sm warning"

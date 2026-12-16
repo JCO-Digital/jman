@@ -269,7 +269,7 @@ export const useDesktopNotifyStore = defineStore("desktopNotify", () => {
 		let incidents: Incident[];
 		try {
 			const res = await apiFetch(
-				`${BASE_URL}/incidents?filter=active&limit=100`,
+				`${BASE_URL}/incidents?type=uptime,alert&filter=active&limit=100`,
 			);
 			if (!res.ok) return;
 			incidents =
@@ -292,7 +292,14 @@ export const useDesktopNotifyStore = defineStore("desktopNotify", () => {
 			const area = i.type === "security" ? "security" : "uptime";
 			const open = () =>
 				void go({ name: "monitoring", params: { area } });
-			if (i.type === "security") {
+			if (i.type === "alert") {
+				show(
+					`${i.alert_name}: ${i.domain}`,
+					i.error_message,
+					`incident:${i.id}`,
+					open,
+				);
+			} else if (i.type === "security") {
 				show(
 					`Security incident: ${i.domain}`,
 					i.escalation ||

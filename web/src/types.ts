@@ -1345,8 +1345,11 @@ export interface ReportResult {
 
 export type IncidentStatus = "open" | "acknowledged" | "resolved" | "closed";
 
-/** uptime follows a monitor check; security groups a site's scan findings. */
-export type IncidentType = "uptime" | "security";
+/**
+ * uptime follows a monitor check; security groups a site's scan findings;
+ * alert follows an alert from a Prometheus Alertmanager.
+ */
+export type IncidentType = "uptime" | "security" | "alert";
 
 export interface Incident {
 	id: number;
@@ -1354,8 +1357,13 @@ export interface Incident {
 	check_id: string;
 	/** Security incidents only. */
 	site_id?: string;
-	/** Security incidents only: the worst open finding's severity. */
-	severity?: ScanSeverity;
+	/**
+	 * Security incidents: the worst open finding's severity. Alert
+	 * incidents: the alert's (warning or critical).
+	 */
+	severity?: ScanSeverity | "warning";
+	/** Alert incidents only: the alert's name (Alertmanager's alertname). */
+	alert_name?: string;
 	/** Security incidents only: why it's critical though no finding is. */
 	escalation?: string;
 	domain: string;

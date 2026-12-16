@@ -1340,6 +1340,11 @@ func initAPISchema() error {
 				// finding is: its findings together (see
 				// models.CorrelateScanFindings).
 				"escalation": "TEXT NOT NULL DEFAULT ''",
+				// Alert incidents only: the alert's name, and its key
+				// (models.Incident.AlertKey), which finds the alert's
+				// active incident.
+				"alert_name": "TEXT NOT NULL DEFAULT ''",
+				"alert_key":  "TEXT NOT NULL DEFAULT ''",
 				"created_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
 				"updated_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
 			},
@@ -1645,6 +1650,10 @@ func initAPISchema() error {
 	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status);")
 	if err != nil {
 		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_incidents_alert_key ON incidents(alert_key) WHERE alert_key != '';")
+	if err != nil {
+		return fmt.Errorf("failed to create incidents alert_key index: %w", err)
 	}
 	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_incidents_check_id ON incidents(check_id);")
 	if err != nil {

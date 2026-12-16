@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/JCO-Digital/jman/internal/models"
@@ -11,7 +12,7 @@ import (
 // incidentColumns are the columns scanIncident and scanIncidentRows read.
 const incidentColumns = `id, type, COALESCE(check_id, ''), COALESCE(site_id, ''), severity, domain, status,
 		error_message, error_code, down_since, acknowledged_by, acknowledged_at, resolved_by, resolved_at,
-		pd_triggered, created_at, updated_at, escalation`
+		pd_triggered, created_at, updated_at, escalation, alert_name, alert_key`
 
 // CreateIncident creates a new incident if there is not already an active (open or acknowledged)
 // incident for the check. If an active incident already exists, it updates its error message/code
@@ -152,7 +153,8 @@ func GetActiveIncidents() ([]models.Incident, error) {
 }
 
 // GetIncidents retrieves paginated incidents according to filter ("active",
-// "resolved", "closed", "history" or "all") and incidentType ("" for any).
+// "resolved", "closed", "history" or "all") and incidentType: one type,
+// several separated by commas, or "" for any.
 func GetIncidents(filter, incidentType string, limit, offset int) ([]models.Incident, int, error) {
 	db := GetAPIDB()
 	if db == nil {
@@ -177,12 +179,16 @@ func GetIncidents(filter, incidentType string, limit, offset int) ([]models.Inci
 		args = append(args, filter)
 	}
 	if incidentType != "" {
+		types := strings.Split(incidentType, ",")
+		cond := "type IN (?" + strings.Repeat(", ?", len(types)-1) + ")"
 		if whereClause == "" {
-			whereClause = "WHERE type = ?"
+			whereClause = "WHERE " + cond
 		} else {
-			whereClause += " AND type = ?"
+			whereClause += " AND " + cond
 		}
-		args = append(args, incidentType)
+		for _, t := range types {
+			args = append(args, t)
+		}
 	}
 
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM incidents %s", whereClause)
@@ -251,7 +257,7 @@ func GetActiveIncidentCounts() (map[string]int, error) {
 		return nil, fmt.Errorf("failed to get active incident counts: %w", err)
 	}
 	defer rows.Close()
-	counts := map[string]int{models.IncidentTypeUptime: 0, models.IncidentTypeSecurity: 0}
+	counts := map[string]int{models.IncidentTypeUptime: 0, models.IncidentTypeSecurity: 0, models.IncidentTypeAlert: 0}
 	for rows.Next() {
 		var incidentType string
 		var n int
@@ -404,6 +410,8 @@ func scanIncident(row *sql.Row) (*models.Incident, error) {
 		&createdAt,
 		&updatedAt,
 		&inc.Escalation,
+		&inc.AlertName,
+		&inc.AlertKey,
 	)
 	if err != nil {
 		return nil, err
@@ -459,6 +467,8 @@ func scanIncidentRows(rows *sql.Rows) (*models.Incident, error) {
 		&createdAt,
 		&updatedAt,
 		&inc.Escalation,
+		&inc.AlertName,
+		&inc.AlertKey,
 	)
 	if err != nil {
 		return nil, err

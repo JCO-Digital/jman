@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
@@ -26,7 +27,8 @@ type IncidentsResponse struct {
 
 // ListIncidentsHandler handles GET /api/incidents.
 // Query params: filter (active|resolved|closed|history|all), type
-// (uptime|security|all, default uptime), page, limit.
+// (uptime|security|alert, several separated by commas, or all; default
+// uptime), page, limit.
 func ListIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
@@ -57,10 +59,15 @@ func ListIncidentsHandler(w http.ResponseWriter, r *http.Request) {
 		incidentType = models.IncidentTypeUptime
 	case "all":
 		incidentType = ""
-	case models.IncidentTypeUptime, models.IncidentTypeSecurity:
 	default:
-		WriteError(w, http.StatusBadRequest, "Invalid incident type")
-		return
+		for _, t := range strings.Split(incidentType, ",") {
+			switch t {
+			case models.IncidentTypeUptime, models.IncidentTypeSecurity, models.IncidentTypeAlert:
+			default:
+				WriteError(w, http.StatusBadRequest, "Invalid incident type")
+				return
+			}
+		}
 	}
 
 	incidents, total, err := db.GetIncidents(filter, incidentType, limit, offset)
@@ -140,6 +147,13 @@ func AcknowledgeIncidentHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if inc.Type == models.IncidentTypeAlert {
+		resolveAlertPagerDuty(inc)
+		sendMonitorSlack(fmt.Sprintf("👀 *%s* on *%s* acknowledged by *%s*", inc.AlertName, inc.Domain, username))
+		WriteJSON(w, http.StatusOK, inc)
+		return
+	}
+
 	// If PagerDuty was triggered, resolve it in PagerDuty so on-call paging stops
 	if inc.PDTriggered && pagerduty.Enabled() {
 		if err := pagerduty.ResolveEvent(inc.CheckID); err != nil {
@@ -211,6 +225,14 @@ func CloseIncidentHandler(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		verb.LogPrintf(verb.Normal, "CloseIncidentHandler: %v", err)
 		WriteError(w, http.StatusInternalServerError, "Internal server error")
+		return
+	}
+
+	if existing.Type == models.IncidentTypeAlert {
+		// An alert still firing opens a new incident on Alertmanager's
+		// next notification of it.
+		resolveAlertPagerDuty(existing)
+		WriteJSON(w, http.StatusOK, inc)
 		return
 	}
 

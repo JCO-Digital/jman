@@ -23,6 +23,7 @@ func RegisterHandlers(mux *http.ServeMux, version string, usersCfg config.UsersC
 	checkInLimiter := NewLoginRateLimiter(behindProxy)
 	mux.HandleFunc("POST /api/checkin", CheckInHandler(checkInLimiter))
 	mux.HandleFunc("POST /api/checkin/{signal}", CheckInHandler(checkInLimiter))
+	mux.HandleFunc("POST /api/alerts/alertmanager", AlertmanagerHandler(checkInLimiter))
 
 	// --- Protected routes (JWT required with level check) ---
 	basic := func(h http.HandlerFunc) http.Handler {

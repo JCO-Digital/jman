@@ -37,7 +37,9 @@ const tabs = computed<RouteTab[]>(() => [
 		key: "uptime",
 		label: "Uptime",
 		to: { name: "monitoring", params: { area: "uptime" } },
-		count: incidentStore.activeByType.uptime ?? 0,
+		count:
+			(incidentStore.activeByType.uptime ?? 0) +
+			(incidentStore.activeByType.alert ?? 0),
 	},
 	{
 		key: "security",
