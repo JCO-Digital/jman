@@ -32,8 +32,11 @@ database. The existing ones are renamed **alerts** in the UI only; the
   Inviting the team is optional. The channel is private, matching the
   visibility above.
 - **The channel is archived on close** and unarchived on reopen.
-- **Severity is the alert scale:** `warning` or `critical`. A critical
-  incident pages through PagerDuty, as critical alerts do.
+- **Severity is the alert scale:** `warning` or `critical`.
+- **Incidents never page PagerDuty automatically**, whatever their
+  severity. They are opened by people who are already responding; PagerDuty
+  stays with alerts, and an alert escalated to an incident keeps its own
+  page as it is.
 - **The lead is a jman user.** Slack is reached through each user's
   `slack_id` setting. Without one, jman falls back to mentioning the user by
   name in the incident channel.
@@ -76,7 +79,6 @@ All in `api.db`.
 | `status` | `open`, `monitoring` or `closed` |
 | `lead` | jman username |
 | `slack_channel_id` | Empty until the channel is created |
-| `pagerduty_dedup_key` | Set when paged |
 | `report_*` | The report fields (see Report) |
 | `created_by`, `created_at`, `updated_at` | |
 
@@ -114,8 +116,7 @@ The `incidents` table gets `major_incident_id`, `0` when not escalated.
      summary with a link to jman; invites the team when asked, and always the
      lead;
    - announces the incident in `slackMonitorChannel`: its ID, severity and
-     lead only, with no title or details, because of the visibility rule;
-   - pages when critical.
+     lead only, with no title or details, because of the visibility rule.
 2. **Work.** Updates written in jman go to the timeline and are posted to
    the channel. Messages in the channel come to the timeline as
    `slack_message`. Status, severity, lead and team changes are logged as
@@ -123,8 +124,8 @@ The `incidents` table gets `major_incident_id`, `0` when not escalated.
 3. **Nag** when nothing happens for X minutes, repeated every X minutes until
    there's activity or the incident is closed. In `monitoring`, once a day at
    the lead's reminder time instead.
-4. **Close.** Fill in the report; the `closed` marker is added, PagerDuty is
-   resolved, the channel archived. Linked alerts stay as they are; they
+4. **Close.** Fill in the report; the `closed` marker is added and the
+   channel archived. Linked alerts stay as they are; they
    resolve on their own.
 5. **Reopen.** A new `opened` marker, the channel is unarchived, the nag
    restarts.
@@ -201,7 +202,7 @@ just in the UI.
    Separate change.
 1. **Incidents in jman:** the tables, the API, start and escalate, the
    timeline, close and reopen, the report page with PDF via print,
-   announcements in `slackMonitorChannel`, PagerDuty. Usable on its own.
+   announcements in `slackMonitorChannel`. Usable on its own.
 2. **Slack channel:** Socket Mode, channel create, invite and archive,
    Slack-only team members,
    channel messages in the timeline, updates posted to the channel. Needs the
