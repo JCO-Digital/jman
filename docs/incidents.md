@@ -34,9 +34,14 @@ database. The existing ones are renamed **alerts** in the UI only; the
 - **The channel is archived on close** and unarchived on reopen.
 - **Severity is the alert scale:** `warning` or `critical`. A critical
   incident pages through PagerDuty, as critical alerts do.
-- **Lead and team are jman users.** Slack is reached through each user's
+- **The lead is a jman user.** Slack is reached through each user's
   `slack_id` setting. Without one, jman falls back to mentioning the user by
   name in the incident channel.
+- **The team can include people who aren't jman users.** They are added as
+  Slack members of the workspace, picked from a Slack user search. They are
+  invited to the channel and their messages come to the timeline, but they
+  can't open the incident in jman: visibility in jman is for jman users on
+  the team, and admins.
 - **The clock is two timeline markers.** `opened` and `closed` entries have
   an editable time, so "it actually started at 02:10" is recorded by moving
   the marker. They don't have to be the first and last entries. Time to
@@ -46,8 +51,12 @@ database. The existing ones are renamed **alerts** in the UI only; the
 - **The lead is nagged when nothing happens.** After X minutes without
   activity jman sends the lead a direct message in Slack, or with no
   `slack_id` an @mention in the incident channel. X is a setting per
-  severity. Any timeline entry from jman or any message in the channel is
-  activity.
+  severity: 15 minutes for critical, 60 for warning. Any timeline entry from
+  jman or any message in the channel is activity.
+- **Monitoring nags once a day.** While the status is `monitoring`, the nag
+  comes at the lead's `slack_reminder_time` (the task reminder setting in
+  Account settings, default 10:00), and only when there has been no activity
+  in the last 24 hours.
 - **The report is a template**, filled in at close, and exported as PDF.
 - **AI is advisory** and goes through the AI gateway (`docs/ai-gateway.md`):
   its agents suggest and draft, people decide. Channel messages can hold
@@ -71,8 +80,10 @@ All in `api.db`.
 | `report_*` | The report fields (see Report) |
 | `created_by`, `created_at`, `updated_at` | |
 
-`major_incident_members (incident_id, username)` holds the team. The lead and
-the creator are always members.
+`major_incident_members (incident_id, username, slack_user_id, name)` holds
+the team. A jman user has `username` (and `slack_user_id` from their
+setting, when set); a Slack-only member has only `slack_user_id` and the
+`name` Slack gave. The lead and the creator are always members.
 
 ### `major_incident_events`: the timeline
 
@@ -110,8 +121,8 @@ The `incidents` table gets `major_incident_id`, `0` when not escalated.
    `slack_message`. Status, severity, lead and team changes are logged as
    entries and posted.
 3. **Nag** when nothing happens for X minutes, repeated every X minutes until
-   there's activity or the incident is closed. Paused while `monitoring`?
-   (open question)
+   there's activity or the incident is closed. In `monitoring`, once a day at
+   the lead's reminder time instead.
 4. **Close.** Fill in the report; the `closed` marker is added, PagerDuty is
    resolved, the channel archived. Linked alerts stay as they are; they
    resolve on their own.
@@ -155,6 +166,8 @@ needs the bot to create channels and read their messages.
   deletions update them. Bot messages (jman's own) are skipped.
 - **Only one jman runs Socket Mode**, the API server.
 - **Slack IDs:** users without `slack_id` keep working through the fallback.
+  Slack-only team members are found with `users.list` (cached) and stored
+  by Slack user ID.
   `users.toml` has no email addresses, so automatic lookup
   (`users.lookupByEmail`, scope `users:read.email`) would need an email field
   on users first: left for later.
@@ -190,6 +203,7 @@ just in the UI.
    timeline, close and reopen, the report page with PDF via print,
    announcements in `slackMonitorChannel`, PagerDuty. Usable on its own.
 2. **Slack channel:** Socket Mode, channel create, invite and archive,
+   Slack-only team members,
    channel messages in the timeline, updates posted to the channel. Needs the
    Slack app's new scopes and the app-level token.
 3. **Nag loop.**
@@ -197,10 +211,6 @@ just in the UI.
 
 ## Open questions
 
-- Is the nag paused while the status is `monitoring`?
-- Default nag intervals per severity: proposal 15 minutes for critical, 60
-  for warning.
-- Who can see the announcement in `slackMonitorChannel`: is the ID, severity
-  and lead fine, or nothing at all?
-- Should the team be able to add people who aren't jman users to the Slack
-  channel? They would show up in the timeline by Slack name only.
+None at the moment. Answered 2026-12-16: the nag in `monitoring`, the
+default intervals, the announcement (ID, severity and lead) and Slack-only
+team members.
