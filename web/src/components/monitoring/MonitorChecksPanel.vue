@@ -93,6 +93,13 @@ function checkState(c: MonitorCheck): CheckState {
 	if (c.orphaned_at) return "orphaned";
 	if (!c.enabled) return "paused";
 	const st = monitorStore.statusByCheck[c.id];
+	// Without a heartbeat there's nothing to wait for: it's up until a
+	// failed check-in.
+	if (c.type === "heartbeat" && !c.interval_seconds) {
+		if (st?.is_down) return "down";
+		if (st?.failure_count) return "investigating";
+		return "up";
+	}
 	// Not probed or checked in yet, or not yet seen up: it can't alert.
 	if (!st || !st.last_checked || st.current_mode === "waiting") {
 		return "waiting";
@@ -150,6 +157,7 @@ function formatSeconds(seconds: number): string {
 
 /** The schedule line under a heartbeat check's name. */
 function heartbeatSchedule(c: MonitorCheck): string {
+	if (!c.interval_seconds) return "No heartbeat";
 	let text = `Every ${formatSeconds(c.interval_seconds ?? 0)}`;
 	if (c.grace_seconds) text += ` + ${formatSeconds(c.grace_seconds)} grace`;
 	return text;

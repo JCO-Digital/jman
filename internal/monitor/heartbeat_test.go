@@ -67,6 +67,30 @@ func TestConfirmHeartbeat(t *testing.T) {
 	}
 }
 
+// With the heartbeat off (no interval) a check never misses a deadline; it
+// goes down only on failed check-ins.
+func TestConfirmHeartbeatOff(t *testing.T) {
+	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
+	s := newHeartbeatStatus(1)
+	s.Heartbeat.Interval, s.Heartbeat.Grace = 0, 0
+
+	if oc := confirmHeartbeat(s, SignalOK, now); oc != outcomeNone || !s.NextCheckAt.Equal(waitingUntil) {
+		t.Fatalf("ok: %v, next %v", oc, s.NextCheckAt)
+	}
+	if oc := confirmHeartbeat(s, "", now.Add(365*24*time.Hour)); oc != outcomeNone || s.CurrentMode != ModeNormal {
+		t.Errorf("sweep a year later: %v, mode %s", oc, s.CurrentMode)
+	}
+	if got := heartbeatNextCheck(s, now); !got.Equal(waitingUntil) {
+		t.Errorf("next check: %v", got)
+	}
+	if oc := confirmHeartbeat(s, SignalFail, now.Add(time.Hour)); oc != outcomeDown {
+		t.Errorf("fail: %v", oc)
+	}
+	if oc := confirmHeartbeat(s, SignalOK, now.Add(2*time.Hour)); oc != outcomeRecovered || !s.NextCheckAt.Equal(waitingUntil) {
+		t.Errorf("ok after the failure: %v, next %v", oc, s.NextCheckAt)
+	}
+}
+
 func createHeartbeat(t *testing.T, threshold int) models.MonitorCheck {
 	t.Helper()
 	c := models.MonitorCheck{Type: models.MonitorCheckTypeHeartbeat, Name: "Nightly backup", Enabled: true,
@@ -138,6 +162,26 @@ func TestSweepHeartbeatAlertsOnMissedCheckIn(t *testing.T) {
 	inc, _ := db.GetActiveIncidentByCheck(c.ID)
 	if inc == nil || !strings.HasPrefix(inc.ErrorMessage, "No check-in since") {
 		t.Errorf("incident for a missed check-in: %+v", inc)
+	}
+}
+
+func TestSweepHeartbeatOffNeverMisses(t *testing.T) {
+	setupEngineTest(t)
+	c := createHeartbeat(t, 1)
+	c.IntervalSeconds, c.GraceSeconds = 0, 0
+	status := &CheckStatus{CheckID: c.ID, CurrentMode: ModeNormal}
+	tg := heartbeatTarget(c)
+	status.Type, status.Domain, status.Label, status.Heartbeat = tg.Type, tg.Domain, tg.Label, tg.Heartbeat
+	status.LastChecked = time.Now().Add(-26 * time.Hour)
+
+	if err := NewEngine().Check(status); err != nil {
+		t.Fatal(err)
+	}
+	if status.CurrentMode != ModeNormal || status.IsDown {
+		t.Fatalf("sweep with the heartbeat off left %+v", status)
+	}
+	if inc, _ := db.GetActiveIncidentByCheck(c.ID); inc != nil {
+		t.Errorf("incident with the heartbeat off: %+v", inc)
 	}
 }
 

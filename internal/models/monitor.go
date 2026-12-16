@@ -72,7 +72,9 @@ type MonitorCheck struct {
 	// IntervalSeconds, GraceSeconds and FailThreshold configure a
 	// heartbeat check: it is down when no check-in finished within
 	// interval + grace of the last one, or after FailThreshold failed
-	// check-ins in a row.
+	// check-ins in a row. IntervalSeconds 0 turns the heartbeat off: the
+	// check goes down only on failed check-ins (an alert source such as
+	// Alertmanager uses its token).
 	IntervalSeconds int  `json:"interval_seconds,omitempty"`
 	GraceSeconds    int  `json:"grace_seconds,omitempty"`
 	FailThreshold   int  `json:"fail_threshold,omitempty"`

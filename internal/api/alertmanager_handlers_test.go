@@ -171,6 +171,38 @@ func TestAlertmanagerLifecycle(t *testing.T) {
 	}
 }
 
+// A paused check mutes its source: firing alerts are ignored, resolved ones
+// still close what opened before the pause.
+func TestAlertmanagerPausedCheck(t *testing.T) {
+	setupIncidentTest(t)
+	limiter := NewLoginRateLimiter(false)
+	check := createHeartbeatViaAPI(t)
+
+	disk := func(status string) map[string]any {
+		return amAlert(status, "aaa111", map[string]string{"alertname": "DiskFilling", "instance": "edge-app-01"}, nil)
+	}
+	cpu := amAlert("firing", "ddd444", map[string]string{"alertname": "HighCPU", "instance": "edge-app-01"}, nil)
+
+	if got := decodeAMResponse(t, postAlerts(t, limiter, check.Token, amNotification(disk("firing")))); got.Opened != 1 || got.Paused {
+		t.Fatalf("before the pause: %+v", got)
+	}
+	if err := db.SetMonitorCheckEnabled(check.ID, false, "test"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := decodeAMResponse(t, postAlerts(t, limiter, check.Token, amNotification(cpu, disk("firing"))))
+	if got.Ignored != 2 || got.Opened != 0 || got.Updated != 0 || !got.Paused {
+		t.Errorf("firing while paused: %+v", got)
+	}
+	got = decodeAMResponse(t, postAlerts(t, limiter, check.Token, amNotification(disk("resolved"))))
+	if got.Resolved != 1 {
+		t.Errorf("resolved while paused: %+v", got)
+	}
+	if n := len(alertIncidents(t, "active")); n != 0 {
+		t.Errorf("active alert incidents: %d, want 0", n)
+	}
+}
+
 // The same fingerprint from another Alertmanager (another heartbeat check's
 // token) is another alert.
 func TestAlertmanagerAlertsPerSource(t *testing.T) {

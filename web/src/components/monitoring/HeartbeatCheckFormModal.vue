@@ -32,6 +32,8 @@ const unitSeconds: Record<Unit, number> = {
 };
 
 const name = ref("");
+/** Off: no expected interval; the check only goes down on failed check-ins. */
+const heartbeat = ref(true);
 const intervalValue = ref<number | "">(1);
 const intervalUnit = ref<Unit>("days");
 const graceValue = ref<number | "">(1);
@@ -89,7 +91,8 @@ watch(
 		errorMessage.value = null;
 		issuedToken.value = null;
 		name.value = c?.name ?? "";
-		const interval = splitSeconds(c?.interval_seconds ?? 86400);
+		heartbeat.value = !c || !!c.interval_seconds;
+		const interval = splitSeconds(c?.interval_seconds || 86400);
 		intervalValue.value = interval.value;
 		intervalUnit.value = interval.unit;
 		const grace =
@@ -110,8 +113,12 @@ async function handleSubmit() {
 	errorMessage.value = null;
 	const payload: MonitorCheckPayload = {
 		name: name.value.trim(),
-		interval_seconds: toSeconds(intervalValue.value, intervalUnit.value),
-		grace_seconds: toSeconds(graceValue.value, graceUnit.value),
+		interval_seconds: heartbeat.value
+			? toSeconds(intervalValue.value, intervalUnit.value)
+			: 0,
+		grace_seconds: heartbeat.value
+			? toSeconds(graceValue.value, graceUnit.value)
+			: 0,
 		fail_threshold: Number(failThreshold.value || 1),
 	};
 	isSubmitting.value = true;
@@ -255,7 +262,12 @@ function formatDate(iso?: string): string {
 						/>
 					</div>
 
-					<div class="form-row">
+					<label class="checkbox-row">
+						<input v-model="heartbeat" type="checkbox" />
+						Expect regular check-ins (heartbeat)
+					</label>
+
+					<div v-if="heartbeat" class="form-row">
 						<div class="form-group">
 							<label for="hb-interval">Expected every</label>
 							<div class="duration">
@@ -310,10 +322,15 @@ function formatDate(iso?: string): string {
 							>
 						</div>
 					</div>
-					<p class="hint">
+					<p v-if="heartbeat" class="hint">
 						The check goes down when no check-in finishes within the
 						interval plus grace, or after the failed check-ins
 						above. It doesn't alert until its first check-in.
+					</p>
+					<p v-else class="hint">
+						Without a heartbeat the check goes down only after the
+						failed check-ins above. Its token can also send alerts,
+						for example from Prometheus Alertmanager.
 					</p>
 
 					<fieldset v-if="current" class="token">
@@ -379,6 +396,13 @@ form,
 	font-size: 12px;
 	color: var(--text-muted);
 	margin: 0;
+}
+
+.checkbox-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 14px;
 }
 
 .duration {

@@ -49,6 +49,8 @@ func TestCreateHeartbeatCheck(t *testing.T) {
 	bad := []string{
 		`{"type":"heartbeat","interval_seconds":3600}`,                                 // no name
 		`{"type":"heartbeat","name":"x","interval_seconds":30}`,                        // interval too short
+		`{"type":"heartbeat","name":"x"}`,                                              // no interval
+		`{"type":"heartbeat","name":"x","interval_seconds":0,"grace_seconds":60}`,      // grace with the heartbeat off
 		`{"type":"heartbeat","name":"x","interval_seconds":3600,"host":"a.example"}`,   // HTTP setting
 		`{"type":"heartbeat","name":"x","interval_seconds":3600,"fail_threshold":0.5}`, // not an int
 		`{"type":"heartbeat","name":"x","interval_seconds":3600,"fail_threshold":101}`,
@@ -78,6 +80,38 @@ func TestCreateHeartbeatCheck(t *testing.T) {
 	}
 	if w := doCheckRequest(t, TestMonitorCheckHandler, "POST", "/", `{"id":"`+got.ID+`"}`, nil); w.Code != http.StatusBadRequest {
 		t.Errorf("testing a heartbeat: %d, want 400", w.Code)
+	}
+}
+
+// interval_seconds 0 turns the heartbeat off: for alert sources that never
+// check in.
+func TestHeartbeatOff(t *testing.T) {
+	setupIncidentTest(t)
+
+	w := doCheckRequest(t, CreateMonitorCheckHandler, "POST", "/",
+		`{"type":"heartbeat","name":"Alertmanager","interval_seconds":0}`, nil)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create with the heartbeat off: %d %s", w.Code, w.Body.String())
+	}
+	var off MonitorCheckResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &off); err != nil {
+		t.Fatal(err)
+	}
+	if off.IntervalSeconds != 0 || off.GraceSeconds != 0 || off.Token == "" {
+		t.Errorf("created = %+v", off)
+	}
+
+	// An existing check turns its heartbeat off; grace has to go with it.
+	on := createHeartbeatViaAPI(t)
+	id := map[string]string{"id": on.ID}
+	if w := doCheckRequest(t, UpdateMonitorCheckHandler, "PATCH", "/", `{"interval_seconds":0}`, id); w.Code != http.StatusBadRequest {
+		t.Errorf("off with grace left: %d, want 400", w.Code)
+	}
+	if w := doCheckRequest(t, UpdateMonitorCheckHandler, "PATCH", "/", `{"interval_seconds":0,"grace_seconds":0}`, id); w.Code != http.StatusOK {
+		t.Errorf("off: %d %s", w.Code, w.Body.String())
+	}
+	if c, _ := db.GetMonitorCheck(on.ID); c.IntervalSeconds != 0 || c.GraceSeconds != 0 {
+		t.Errorf("after turning off: %+v", c)
 	}
 }
 

@@ -200,8 +200,14 @@ func validateHeartbeatCheck(c *models.MonitorCheck) error {
 	if c.Host != "" || c.Expect != "" || c.AssertOp != "" || c.AssertPath != "" || len(c.AssertValue) > 0 || c.CacheBypass != nil {
 		return fmt.Errorf("host, expect, assertions and cache_bypass don't apply to a heartbeat check")
 	}
-	if c.IntervalSeconds < 60 || c.IntervalSeconds > maxHeartbeatSeconds {
-		return fmt.Errorf("interval_seconds must be between 60 and %d", maxHeartbeatSeconds)
+	// interval_seconds 0 turns the heartbeat off: the check goes down only
+	// on failed check-ins, and its token can still send alerts.
+	if c.IntervalSeconds == 0 {
+		if c.GraceSeconds != 0 {
+			return fmt.Errorf("grace_seconds must be 0 with the heartbeat off (interval_seconds 0)")
+		}
+	} else if c.IntervalSeconds < 60 || c.IntervalSeconds > maxHeartbeatSeconds {
+		return fmt.Errorf("interval_seconds must be 0 (heartbeat off) or between 60 and %d", maxHeartbeatSeconds)
 	}
 	if c.GraceSeconds < 0 || c.GraceSeconds > maxHeartbeatSeconds {
 		return fmt.Errorf("grace_seconds must be between 0 and %d", maxHeartbeatSeconds)

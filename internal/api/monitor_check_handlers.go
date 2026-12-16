@@ -114,6 +114,12 @@ func CreateMonitorCheckHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		check.SiteID = siteID
 	}
+	// A heartbeat check states its interval, so a missing one isn't taken
+	// as "heartbeat off" (0).
+	if check.Type == models.MonitorCheckTypeHeartbeat && req.IntervalSeconds == nil {
+		WriteError(w, http.StatusBadRequest, "interval_seconds is required: 0 turns the heartbeat off")
+		return
+	}
 	if err := req.applyTo(&check); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return

@@ -53,12 +53,22 @@ func heartbeatTarget(c models.MonitorCheck) Target {
 
 // heartbeatDeadline is when a heartbeat check misses its next check-in:
 // interval + grace after the last finished one. Zero while it waits for
-// its first check-in.
+// its first check-in, and always with the heartbeat off (no interval):
+// such a check only goes down on failed check-ins.
 func heartbeatDeadline(s *CheckStatus) time.Time {
-	if s.LastChecked.IsZero() {
+	if s.LastChecked.IsZero() || s.Heartbeat.Interval <= 0 {
 		return time.Time{}
 	}
 	return s.LastChecked.Add(s.Heartbeat.Interval + s.Heartbeat.Grace)
+}
+
+// heartbeatWait is the next-check time of a heartbeat check that isn't
+// down: its deadline, or waitingUntil when it has none.
+func heartbeatWait(s *CheckStatus) time.Time {
+	if d := heartbeatDeadline(s); !d.IsZero() {
+		return d
+	}
+	return waitingUntil
 }
 
 // heartbeatNextCheck is when the scheduler should next look at a heartbeat
@@ -71,10 +81,7 @@ func heartbeatNextCheck(s *CheckStatus, now time.Time) time.Time {
 		}
 		return now.Add(time.Minute)
 	}
-	if d := heartbeatDeadline(s); !d.IsZero() {
-		return d
-	}
-	return waitingUntil
+	return heartbeatWait(s)
 }
 
 // confirmHeartbeat applies a finished check-in (SignalOK or SignalFail),
@@ -90,7 +97,7 @@ func confirmHeartbeat(s *CheckStatus, signal Signal, now time.Time) outcome {
 		s.LastChecked = now
 		s.FailureCount = 0
 		s.ConsecutiveSuccesses++
-		s.NextCheckAt = heartbeatDeadline(s)
+		s.NextCheckAt = heartbeatWait(s)
 		if s.CurrentMode == ModeAlert {
 			s.CurrentMode = ModeNormal
 			return outcomeRecovered
@@ -112,7 +119,7 @@ func confirmHeartbeat(s *CheckStatus, signal Signal, now time.Time) outcome {
 			return outcomeDown
 		default:
 			s.CurrentMode = ModeNormal
-			s.NextCheckAt = heartbeatDeadline(s)
+			s.NextCheckAt = heartbeatWait(s)
 			return outcomeNone
 		}
 
@@ -151,7 +158,8 @@ func (e *Engine) sweepHeartbeat(status *CheckStatus) error {
 		status.Mu.Unlock()
 		return nil
 	}
-	missed := !status.LastChecked.IsZero() && !now.Before(heartbeatDeadline(status))
+	deadline := heartbeatDeadline(status)
+	missed := !deadline.IsZero() && !now.Before(deadline)
 	oc := confirmHeartbeat(status, "", now)
 	result := ProbeResult{Message: status.LastMessage}
 	if missed {
