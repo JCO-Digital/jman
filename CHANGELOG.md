@@ -1,5 +1,19 @@
 # Changelog
 
+## 7.60.0 (2026-12-17)
+
+#### Features
+
+- incidents: a private Slack channel for each incident (89bf921)
+- incidents: incidents opened by people and worked in jman (bb24208)
+
+#### Documentation
+
+- incidents: report timeline written for readers, Slack catch-up, marker order (02e2ca3)
+- incidents: incidents never page PagerDuty automatically (543e600)
+- incidents: answer the open questions (5357a0a)
+- plan for incidents handled in jman (1a05171)
+
 ## 7.59.0 (2026-12-16)
 
 #### Features
