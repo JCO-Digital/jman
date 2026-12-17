@@ -20,6 +20,27 @@ type Message struct {
 	BotID   string
 	SubType string
 	Text    string
+	Files   []File
+}
+
+// File is a file shared in a message; the timeline shows only that it
+// was there.
+type File struct {
+	Name     string
+	Mimetype string
+}
+
+// files takes what the timeline uses from a message's files.
+func files(fs []slack.File) []File {
+	var out []File
+	for _, f := range fs {
+		name := f.Title
+		if name == "" {
+			name = f.Name
+		}
+		out = append(out, File{Name: name, Mimetype: f.Mimetype})
+	}
+	return out
 }
 
 // User is a Slack workspace member.
@@ -144,7 +165,7 @@ func (a *slackAPI) History(ctx context.Context, channelID, oldest string) ([]Mes
 			return nil, err
 		}
 		for _, m := range res.Messages {
-			out = append(out, Message{TS: m.Timestamp, User: m.User, BotID: m.BotID, SubType: m.SubType, Text: m.Text})
+			out = append(out, Message{TS: m.Timestamp, User: m.User, BotID: m.BotID, SubType: m.SubType, Text: m.Text, Files: files(m.Files)})
 		}
 		if !res.HasMore || res.ResponseMetaData.NextCursor == "" {
 			break

@@ -56,8 +56,8 @@ func TeamURL() string {
 }
 
 // Start connects to Slack when the bot token and the app-level token are
-// set: it starts the worker that changes channels and the Socket Mode
-// connection that reads their messages. Without the tokens it does
+// set: it starts the worker that changes channels, the Socket Mode
+// connection that reads their messages and the nag. Without the tokens it does
 // nothing, and incidents work without channels.
 func Start(ctx context.Context) error {
 	if config.Cfg.TokenSlack == "" || config.Cfg.SlackAppToken == "" {
@@ -71,6 +71,7 @@ func Start(ctx context.Context) error {
 	current.Store(s)
 	go s.work(ctx)
 	go s.listen(ctx, config.Cfg.TokenSlack, config.Cfg.SlackAppToken)
+	go s.nagLoop(ctx)
 	return nil
 }
 
@@ -430,6 +431,26 @@ func (s *Service) plainText(ctx context.Context, text string) string {
 	return strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&").Replace(text)
 }
 
+// messageText is a message's text for the timeline: the text made plain,
+// then a label for each file shared with it, "[image]" or "[file: name]".
+func (s *Service) messageText(ctx context.Context, m Message) string {
+	parts := []string{}
+	if t := strings.TrimSpace(s.plainText(ctx, m.Text)); t != "" {
+		parts = append(parts, t)
+	}
+	for _, f := range m.Files {
+		switch {
+		case strings.HasPrefix(f.Mimetype, "image/"):
+			parts = append(parts, "[image]")
+		case f.Name != "":
+			parts = append(parts, "[file: "+f.Name+"]")
+		default:
+			parts = append(parts, "[file]")
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 // author is how a Slack user is recorded: the jman username of a team
 // member with that Slack ID, else their Slack name.
 func (s *Service) author(ctx context.Context, inc *models.MajorIncident, slackUserID string) string {
@@ -458,13 +479,17 @@ func (s *Service) addMessage(ctx context.Context, inc *models.MajorIncident, m M
 	if m.BotID != "" || m.User == "" || m.User == s.botUserID || !newMessageSubtypes[m.SubType] {
 		return
 	}
+	text := s.messageText(ctx, m)
+	if text == "" {
+		return
+	}
 	data, _ := json.Marshal(map[string]string{"slack_user_id": m.User})
 	e := &models.MajorIncidentEvent{
 		IncidentID: inc.ID,
 		OccurredAt: slackTime(m.TS),
 		RecordedAt: time.Now().UTC(),
 		Author:     s.author(ctx, inc, m.User),
-		Text:       s.plainText(ctx, m.Text),
+		Text:       text,
 		SlackTS:    m.TS,
 		Data:       data,
 	}
@@ -497,7 +522,7 @@ func (s *Service) handleMessage(ctx context.Context, ev MessageEvent) {
 		if ev.Changed == nil || ev.Changed.BotID != "" {
 			return
 		}
-		if _, err := db.UpdateSlackMessageEvent(inc.ID, ev.Changed.TS, s.plainText(ctx, ev.Changed.Text), false); err != nil {
+		if _, err := db.UpdateSlackMessageEvent(inc.ID, ev.Changed.TS, s.messageText(ctx, *ev.Changed), false); err != nil {
 			verb.LogPrintf(verb.Normal, "incident Slack: edit in %s: %v", inc.Ref(), err)
 		}
 	case "message_deleted":
