@@ -2,6 +2,7 @@ package incidentslack
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
+	"github.com/slack-go/slack/slackevents"
 )
 
 // fakeAPI records what the service asks of Slack.
@@ -264,5 +266,41 @@ func TestMessagesToTimeline(t *testing.T) {
 	msgs = slackMessages()
 	if len(msgs) != 3 || msgs[2].Text != "Missed while offline" {
 		t.Errorf("after catch up = %+v", msgs)
+	}
+}
+
+func TestFilesInMessages(t *testing.T) {
+	s, _, drain := setup(t)
+	inc := openIncident(t, "Shop down")
+	IncidentOpened(inc.ID, true)
+	drain()
+	ctx := context.Background()
+	ch := "CINC1SHOPDOWN"
+
+	// A pasted screenshot, as Slack sends it.
+	raw := `{"type":"message","subtype":"file_share","channel":"` + ch + `","user":"UALICE","text":"","ts":"1800000300.000100",
+		"files":[{"id":"F1","name":"image.png","title":"image.png","mimetype":"image/png"}]}`
+	var msg slackevents.MessageEvent
+	if err := json.Unmarshal([]byte(raw), &msg); err != nil {
+		t.Fatal(err)
+	}
+	s.handleMessage(ctx, messageEvent(&msg))
+	s.handleMessage(ctx, MessageEvent{Channel: ch, SubType: "file_share", Message: Message{
+		TS: "1800000301.000100", User: "UALICE", SubType: "file_share", Text: "The log",
+		Files: []File{{Name: "error.log", Mimetype: "text/plain"}, {Mimetype: "image/jpeg"}},
+	}})
+	// Nothing to show at all: not stored.
+	s.handleMessage(ctx, MessageEvent{Channel: ch, Message: Message{TS: "1800000302.000100", User: "UALICE"}})
+
+	events, _ := db.GetMajorIncidentEvents(inc.ID)
+	var texts []string
+	for _, e := range events {
+		if e.Kind == models.MajorIncidentEventSlackMessage {
+			texts = append(texts, e.Text)
+		}
+	}
+	want := []string{"[image]", "The log [file: error.log] [image]"}
+	if strings.Join(texts, "|") != strings.Join(want, "|") {
+		t.Errorf("texts = %q, want %q", texts, want)
 	}
 }

@@ -73,10 +73,13 @@ func messageEvent(m *slackevents.MessageEvent) MessageEvent {
 		SubType: m.SubType,
 		Message: Message{TS: m.TimeStamp, User: m.User, BotID: m.BotID, SubType: m.SubType, Text: m.Text},
 	}
+	if m.Message != nil {
+		ev.Message.Files = files(m.Message.Files)
+	}
 	switch m.SubType {
 	case "message_changed":
 		if m.Message != nil {
-			ev.Changed = &Message{TS: m.Message.Timestamp, User: m.Message.User, BotID: m.Message.BotID, Text: m.Message.Text}
+			ev.Changed = &Message{TS: m.Message.Timestamp, User: m.Message.User, BotID: m.Message.BotID, Text: m.Message.Text, Files: files(m.Message.Files)}
 		}
 	case "message_deleted":
 		ev.DeletedTS = m.DeletedTimeStamp
