@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -158,5 +159,38 @@ func TestUpdateMajorIncidentMembers(t *testing.T) {
 	events, _ := GetMajorIncidentEvents(inc.ID)
 	if len(events) != 2 {
 		t.Errorf("events = %d, want 2", len(events))
+	}
+}
+
+func TestReplaceSlackEmojiCodes(t *testing.T) {
+	setupTestAPIDB(t)
+	inc := &models.MajorIncident{Title: "x", Severity: "major", Lead: "alice", CreatedBy: "alice"}
+	if err := CreateMajorIncident(inc, time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, text := range []string{"On it :+1::skin-tone-2:", "Plain 10:30"} {
+		e := &models.MajorIncidentEvent{IncidentID: inc.ID, Kind: models.MajorIncidentEventSlackMessage,
+			OccurredAt: time.Now().Add(time.Duration(i) * time.Second), RecordedAt: time.Now(), Author: "alice",
+			Text: text, SlackTS: fmt.Sprintf("1800000000.00000%d", i)}
+		if _, err := AddSlackMessageEvent(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dbConn := GetAPIDB().DB
+	if _, err := dbConn.Exec(`DELETE FROM schema_migrations WHERE name = ?`, slackEmojiMigrationName); err != nil {
+		t.Fatal(err)
+	}
+	if err := ReplaceSlackEmojiCodes(dbConn); err != nil {
+		t.Fatal(err)
+	}
+	events, _ := GetMajorIncidentEvents(inc.ID)
+	var texts []string
+	for _, e := range events {
+		if e.Kind == models.MajorIncidentEventSlackMessage {
+			texts = append(texts, e.Text)
+		}
+	}
+	if len(texts) != 2 || texts[0] != "On it 👍🏻" || texts[1] != "Plain 10:30" {
+		t.Errorf("texts = %q", texts)
 	}
 }

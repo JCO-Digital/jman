@@ -1796,6 +1796,10 @@ func initAPISchema() error {
 		return fmt.Errorf("failed to key inventory provider data by provider: %w", err)
 	}
 
+	if err := ReplaceSlackEmojiCodes(apiDB.DB); err != nil {
+		return fmt.Errorf("failed to replace Slack emoji codes: %w", err)
+	}
+
 	return nil
 }
 
