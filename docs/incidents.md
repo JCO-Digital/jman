@@ -51,6 +51,10 @@ database. The existing ones are renamed **alerts** in the UI only; the
   closure is `closed` minus `opened`.
 - **Reopening is allowed.** It adds another `opened`/`closed` pair. Time to
   closure is the sum of the open periods; the report shows each period.
+- **Markers stay in order.** The API refuses a marker time that breaks the
+  sequence: markers alternate `opened`, `closed`, `opened`…, starting with
+  `opened`, and open periods don't overlap. Only the newest period may be
+  without its `closed`.
 - **The lead is nagged when nothing happens.** After X minutes without
   activity jman sends the lead a direct message in Slack, or with no
   `slack_id` an @mention in the incident channel. X is a setting per
@@ -61,6 +65,10 @@ database. The existing ones are renamed **alerts** in the UI only; the
   Account settings, default 10:00), and only when there has been no activity
   in the last 24 hours.
 - **The report is a template**, filled in at close, and exported as PDF.
+  It goes to customers and partners, so its timeline is written for them:
+  by hand or drafted by AI, never copied from the incident's timeline. The
+  incident keeps the actual record.
+- **Web UI only.** The `jman` CLI gets no incident commands.
 - **AI is advisory** and goes through the AI gateway (`docs/ai-gateway.md`):
   its agents suggest and draft, people decide. Channel messages can hold
   personal data, so these agents are never batched.
@@ -97,7 +105,12 @@ setting, when set); a Slack-only member has only `slack_user_id` and the
 | `recorded_at` | When jman stored it; never changes |
 | `author` | jman username, or the Slack user for `slack_message` |
 | `text` | |
-| `data` | JSON for the kind: old and new value, alert ID, Slack `ts` |
+| `slack_ts` | The Slack message `ts` for `slack_message`, empty otherwise |
+| `data` | JSON for the kind: old and new value, alert ID |
+
+A unique index on `(incident_id, slack_ts)` where `slack_ts` isn't empty
+finds a message for its edits and deletions and keeps it from being stored
+twice when history is fetched again.
 
 The last activity, which the nag counts from, is the newest `recorded_at`
 of a person's entry (not `nag`, not `ai_draft`).
@@ -120,7 +133,8 @@ The `incidents` table gets `major_incident_id`, `0` when not escalated.
 2. **Work.** Updates written in jman go to the timeline and are posted to
    the channel. Messages in the channel come to the timeline as
    `slack_message`. Status, severity, lead and team changes are logged as
-   entries and posted.
+   entries and posted. People added to the team, and a new lead, are
+   invited to the channel. The channel keeps its name when the title changes.
 3. **Nag** when nothing happens for X minutes, repeated every X minutes until
    there's activity or the incident is closed. In `monitoring`, once a day at
    the lead's reminder time instead.
@@ -136,8 +150,8 @@ Sections, each a text field filled in at close:
 
 - Summary
 - Impact
-- Timeline: built from the timeline entries, with entries chosen to show or
-  hide
+- Timeline: written for the report's readers, by hand or from the
+  `incident-report` draft; not a copy of the incident's timeline
 - Root cause
 - Resolution
 - Follow-ups
@@ -165,6 +179,12 @@ needs the bot to create channels and read their messages.
 - **Events:** `message.groups`, for channels the bot is in. Messages in a
   channel that belongs to an incident become timeline entries; edits and
   deletions update them. Bot messages (jman's own) are skipped.
+- **Catching up:** Socket Mode doesn't replay events missed while jman-api
+  was down or reconnecting. On every (re)connect jman reads each open or
+  monitoring incident's channel with `conversations.history` from its newest
+  stored `slack_ts` and adds what's missing.
+- **Channel name:** `inc-<id>-<slug>`, lowercase and cut to Slack's 80
+  characters. It is set once and kept when the title changes.
 - **Only one jman runs Socket Mode**, the API server.
 - **Slack IDs:** users without `slack_id` keep working through the fallback.
   Slack-only team members are found with `users.list` (cached) and stored
@@ -179,7 +199,9 @@ Agents in `internal/ai/agents`, run through the gateway:
 
 - `incident-severity`: suggests severity from the form's title, description
   and impact (replaces today's classification in the Slack workflow).
-- `incident-report`: drafts the report sections from the timeline at close.
+- `incident-report`: drafts the report sections from the timeline at close,
+  including the report's own timeline: cleaned up and written for customers
+  and partners, without the channel's chatter and internal detail.
 - `incident-summary`: a status summary on request, posted to the channel as
   an `ai_draft` entry.
 
@@ -197,15 +219,16 @@ just in the UI.
 
 ## Phases
 
-0. **Before this:** heartbeat checks with the heartbeat off, for alert
-   sources that have no heartbeat, and alerts on paused checks ignored.
-   Separate change.
+0. **Before this (done):** heartbeat checks with the heartbeat off, for
+   alert sources that have no heartbeat, and alerts on paused checks
+   ignored. Separate change.
 1. **Incidents in jman:** the tables, the API, start and escalate, the
    timeline, close and reopen, the report page with PDF via print,
    announcements in `slackMonitorChannel`. Usable on its own.
 2. **Slack channel:** Socket Mode, channel create, invite and archive,
    Slack-only team members,
-   channel messages in the timeline, updates posted to the channel. Needs the
+   channel messages in the timeline with history caught up on reconnect,
+   updates posted to the channel. Needs the
    Slack app's new scopes and the app-level token.
 3. **Nag loop.**
 4. **AI agents.**
@@ -214,4 +237,6 @@ just in the UI.
 
 None at the moment. Answered 2026-12-16: the nag in `monitoring`, the
 default intervals, the announcement (ID, severity and lead) and Slack-only
-team members.
+team members. Answered 2026-12-17: the report's own timeline, Slack
+history catch-up, channel name and invites on change, marker order, web UI
+only.
