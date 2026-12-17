@@ -56,8 +56,8 @@ func TeamURL() string {
 }
 
 // Start connects to Slack when the bot token and the app-level token are
-// set: it starts the worker that changes channels and the Socket Mode
-// connection that reads their messages. Without the tokens it does
+// set: it starts the worker that changes channels, the Socket Mode
+// connection that reads their messages and the nag. Without the tokens it does
 // nothing, and incidents work without channels.
 func Start(ctx context.Context) error {
 	if config.Cfg.TokenSlack == "" || config.Cfg.SlackAppToken == "" {
@@ -71,6 +71,7 @@ func Start(ctx context.Context) error {
 	current.Store(s)
 	go s.work(ctx)
 	go s.listen(ctx, config.Cfg.TokenSlack, config.Cfg.SlackAppToken)
+	go s.nagLoop(ctx)
 	return nil
 }
 

@@ -5,8 +5,8 @@ that creates a channel and invites people. jman takes this over: an incident
 is opened by a person, worked in jman and its own Slack channel, and closed
 with a report.
 
-Phases 1 (incidents in jman) and 2 (Slack channels) are built; the nag
-and the AI agents are not yet. This document is the plan; update it as phases land.
+Phases 1 (incidents in jman), 2 (Slack channels) and 3 (the nag) are
+built; the AI agents are not yet. This document is the plan; update it as phases land.
 
 ## Terms
 
@@ -274,7 +274,15 @@ print-styled report (`/incidents/<id>/report`).
    channel messages in the timeline with history caught up on reconnect,
    updates posted to the channel. Needs the
    Slack app's new scopes and the app-level token.
-3. **Nag loop.**
+3. **Nag loop (built):** `internal/incidentslack/nag.go`, checked every
+   minute. The intervals are the jman-api settings
+   `incidentNagCriticalMinutes` (default 15) and `incidentNagWarningMinutes`
+   (default 60); 0 turns the nag off for open incidents of that severity.
+   The once-a-day nag in `monitoring` follows the lead's reminder time in
+   the server's time zone, as task reminders do. Each nag is a `nag` entry
+   on the timeline. It runs with the Slack channels, so it needs
+   `slackAppToken` too; without a Slack ID or a channel there is nowhere to
+   nag the lead, and nothing is recorded.
 4. **AI agents.**
 
 ## Open questions
