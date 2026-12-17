@@ -35,6 +35,12 @@ type AppConfig struct {
 	// connections:write). With it, jman-api connects to Slack in Socket Mode
 	// to give each incident its own channel (docs/incidents.md).
 	SlackAppToken string `toml:"slackAppToken" mapstructure:"slackAppToken"`
+	// IncidentNagCriticalMinutes and IncidentNagWarningMinutes are how long
+	// an open incident of that severity may go without activity before its
+	// lead is reminded in Slack, and again every as many minutes; 0 turns
+	// the reminder off for that severity.
+	IncidentNagCriticalMinutes int `toml:"incidentNagCriticalMinutes" mapstructure:"incidentNagCriticalMinutes"`
+	IncidentNagWarningMinutes  int `toml:"incidentNagWarningMinutes" mapstructure:"incidentNagWarningMinutes"`
 	// TokenPagerDuty is the PagerDuty Events API v2 routing (integration) key.
 	// Leave unset to disable PagerDuty alerting entirely.
 	TokenPagerDuty string `toml:"pagerdutyRoutingKey" mapstructure:"pagerdutyRoutingKey"`
@@ -299,6 +305,8 @@ func loadConfig() error {
 	viper.SetDefault("slackChannel", "#testing")
 	viper.SetDefault("slackTasksChannel", "")
 	viper.SetDefault("pagerdutyEscalationMinutes", 10)
+	viper.SetDefault("incidentNagCriticalMinutes", 15)
+	viper.SetDefault("incidentNagWarningMinutes", 60)
 	viper.SetDefault("pagerdutyEuRegion", false)
 	viper.SetDefault("monitorThreshold", 3)
 	viper.SetDefault("monitorTimeout", 10)
@@ -358,6 +366,8 @@ func loadConfig() error {
 		"slackMonitorChannel":               "SLACKMONITORCHANNEL",
 		"slackTasksChannel":                 "SLACKTASKSCHANNEL",
 		"slackAppToken":                     "SLACKAPPTOKEN",
+		"incidentNagCriticalMinutes":        "INCIDENTNAGCRITICALMINUTES",
+		"incidentNagWarningMinutes":         "INCIDENTNAGWARNINGMINUTES",
 		"slackSecurityChannel":              "SLACKSECURITYCHANNEL",
 		"scanSlackSeverity":                 "SCANSLACKSEVERITY",
 		"agentScanInterval":                 "AGENTSCANINTERVAL",
