@@ -559,3 +559,117 @@ func GetMajorIncidentAlerts(incidentID int64) ([]models.Incident, error) {
 	}
 	return alerts, rows.Err()
 }
+
+// SetMajorIncidentSlackChannel stores the incident's Slack channel.
+func SetMajorIncidentSlackChannel(incidentID int64, channelID string) error {
+	db := GetAPIDB()
+	if db == nil {
+		return fmt.Errorf("database not initialized")
+	}
+	_, err := db.Exec(`UPDATE major_incidents SET slack_channel_id = ?, updated_at = ? WHERE id = ?`,
+		channelID, time.Now().UTC(), incidentID)
+	return err
+}
+
+// GetMajorIncidentBySlackChannel returns the incident whose channel is
+// channelID, or nil.
+func GetMajorIncidentBySlackChannel(channelID string) (*models.MajorIncident, error) {
+	db := GetAPIDB()
+	if db == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
+	if channelID == "" {
+		return nil, nil
+	}
+	var id int64
+	err := db.QueryRow(`SELECT id FROM major_incidents WHERE slack_channel_id = ?`, channelID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return GetMajorIncident(id)
+}
+
+// ListMajorIncidentsWithSlackChannel returns the open and monitoring
+// incidents that have a Slack channel.
+func ListMajorIncidentsWithSlackChannel() ([]models.MajorIncident, error) {
+	incs, err := ListMajorIncidents(MajorIncidentFilter{Active: true})
+	if err != nil {
+		return nil, err
+	}
+	out := incs[:0]
+	for _, inc := range incs {
+		if inc.SlackChannelID != "" {
+			out = append(out, inc)
+		}
+	}
+	return out, nil
+}
+
+// AddSlackMessageEvent adds a slack_message entry unless the incident
+// already has one for e.SlackTS. It reports whether it added one.
+func AddSlackMessageEvent(e *models.MajorIncidentEvent) (bool, error) {
+	added := false
+	err := withAPITx(func(tx apiTx) error {
+		data := "{}"
+		if len(e.Data) > 0 {
+			data = string(e.Data)
+		}
+		res, err := tx.Exec(`INSERT OR IGNORE INTO major_incident_events
+			(incident_id, kind, occurred_at, recorded_at, author, text, slack_ts, data)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			e.IncidentID, models.MajorIncidentEventSlackMessage, e.OccurredAt, e.RecordedAt,
+			e.Author, e.Text, e.SlackTS, data)
+		if err != nil {
+			return fmt.Errorf("failed to add Slack message: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		added = true
+		e.ID, _ = res.LastInsertId()
+		e.Kind = models.MajorIncidentEventSlackMessage
+		_, err = tx.Exec(`UPDATE major_incidents SET updated_at = ? WHERE id = ?`, e.RecordedAt, e.IncidentID)
+		return err
+	})
+	return added, err
+}
+
+// UpdateSlackMessageEvent changes the text of the incident's entry for
+// the Slack message ts, after the message was edited or deleted. It
+// reports whether there was one.
+func UpdateSlackMessageEvent(incidentID int64, ts, text string, deleted bool) (bool, error) {
+	db := GetAPIDB()
+	if db == nil {
+		return false, fmt.Errorf("database not initialized")
+	}
+	data := `{"edited":true}`
+	if deleted {
+		data = `{"deleted":true}`
+	}
+	// Keep the Slack user the entry's data had.
+	res, err := db.Exec(`UPDATE major_incident_events SET text = ?, data = json_patch(data, ?)
+		WHERE incident_id = ? AND slack_ts = ? AND kind = 'slack_message'`, text, data, incidentID, ts)
+	if err != nil {
+		return false, fmt.Errorf("failed to update Slack message: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// NewestSlackTS is the ts of the newest Slack message stored for the
+// incident, "" when there is none.
+func NewestSlackTS(incidentID int64) (string, error) {
+	db := GetAPIDB()
+	if db == nil {
+		return "", fmt.Errorf("database not initialized")
+	}
+	var ts sql.NullString
+	// Slack timestamps are seconds with a fixed six-digit fraction, so
+	// they order as text.
+	err := db.QueryRow(`SELECT MAX(slack_ts) FROM major_incident_events
+		WHERE incident_id = ? AND slack_ts != ''`, incidentID).Scan(&ts)
+	return ts.String, err
+}

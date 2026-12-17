@@ -8,6 +8,7 @@ import type {
 	MajorIncidentStatus,
 	MajorIncidentSeverity,
 	NewMajorIncident,
+	SlackUser,
 } from "../types";
 import { BASE_URL, apiFetch, handleErrorResponse } from "../utils/api";
 
@@ -24,6 +25,7 @@ export interface MajorIncidentChanges {
 	status?: Exclude<MajorIncidentStatus, "closed">;
 	lead?: string;
 	members?: string[];
+	slack_members?: string[];
 }
 
 const URL = `${BASE_URL}/major-incidents`;
@@ -156,6 +158,20 @@ export const useMajorIncidentStore = defineStore("majorIncidents", () => {
 		return send<MajorIncidentDetail>("PUT", `/${id}/report`, report);
 	}
 
+	function createSlackChannel(id: number) {
+		return send<MajorIncidentDetail>("POST", `/${id}/slack-channel`);
+	}
+
+	/** The Slack workspace's people, fetched once per page load. */
+	const slack = ref<{ enabled: boolean; users: SlackUser[] } | null>(null);
+	async function fetchSlackUsers() {
+		if (slack.value) return slack.value;
+		const res = await apiFetch(`${BASE_URL}/slack/users`);
+		if (!res.ok) await handleErrorResponse(res);
+		slack.value = await res.json();
+		return slack.value!;
+	}
+
 	return {
 		incidents,
 		activeCount,
@@ -174,5 +190,8 @@ export const useMajorIncidentStore = defineStore("majorIncidents", () => {
 		closeIncident,
 		reopenIncident,
 		saveReport,
+		createSlackChannel,
+		slack,
+		fetchSlackUsers,
 	};
 });

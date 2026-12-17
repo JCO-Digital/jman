@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
+	"github.com/JCO-Digital/jman/internal/incidentslack"
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/verb"
 )
@@ -126,10 +128,10 @@ func userSlackID(username string) string {
 	return strings.TrimSpace(id)
 }
 
-// buildMajorIncidentTeam returns the team of jman users: usernames plus
-// the lead and creator, each once, keeping the Slack-only members of
-// current. An unknown username is an error.
-func buildMajorIncidentTeam(names map[string]string, usernames []string, lead, creator string, current []models.MajorIncidentMember) ([]models.MajorIncidentMember, error) {
+// buildMajorIncidentTeam returns the team: the jman users usernames plus
+// the lead and creator, each once, and the Slack-only members slackIDs, or
+// with slackIDs nil those of current. An unknown user is an error.
+func buildMajorIncidentTeam(ctx context.Context, names map[string]string, usernames []string, lead, creator string, slackIDs []string, current []models.MajorIncidentMember) ([]models.MajorIncidentMember, error) {
 	var team []models.MajorIncidentMember
 	seen := map[string]bool{}
 	for _, u := range append([]string{lead, creator}, usernames...) {
@@ -144,12 +146,51 @@ func buildMajorIncidentTeam(names map[string]string, usernames []string, lead, c
 		seen[u] = true
 		team = append(team, models.MajorIncidentMember{Username: u, SlackUserID: userSlackID(u), Name: name})
 	}
-	for _, m := range current {
-		if m.Username == "" {
-			team = append(team, m)
+	if slackIDs == nil {
+		for _, m := range current {
+			if m.Username == "" {
+				team = append(team, m)
+			}
 		}
+		return team, nil
+	}
+	if len(slackIDs) > 0 && !incidentslack.Enabled() {
+		return nil, fmt.Errorf("Slack-only members need Slack channels, which are off")
+	}
+	for _, id := range slackIDs {
+		id = strings.TrimSpace(id)
+		if id == "" || slices.ContainsFunc(team, func(m models.MajorIncidentMember) bool { return m.SlackUserID == id }) {
+			continue
+		}
+		u, ok := incidentslack.LookupUser(ctx, id)
+		if !ok {
+			return nil, fmt.Errorf("unknown Slack user %q", id)
+		}
+		team = append(team, models.MajorIncidentMember{SlackUserID: id, Name: u.DisplayName()})
 	}
 	return team, nil
+}
+
+// slackMemberIDs are the Slack IDs of the team's Slack-only members.
+func slackMemberIDs(members []models.MajorIncidentMember) []string {
+	var out []string
+	for _, m := range members {
+		if m.Username == "" && m.SlackUserID != "" {
+			out = append(out, m.SlackUserID)
+		}
+	}
+	return out
+}
+
+// addedSlackIDs are the Slack IDs in after but not before.
+func addedSlackIDs(before, after []models.MajorIncidentMember) []string {
+	var out []string
+	for _, m := range after {
+		if m.SlackUserID != "" && !slices.ContainsFunc(before, func(b models.MajorIncidentMember) bool { return b.SlackUserID == m.SlackUserID }) {
+			out = append(out, m.SlackUserID)
+		}
+	}
+	return out
 }
 
 func memberUsernames(members []models.MajorIncidentMember) []string {
@@ -199,6 +240,10 @@ type majorIncidentDetail struct {
 	Events []models.MajorIncidentEvent `json:"events"`
 	Alerts []models.Incident           `json:"alerts"`
 	Access majorIncidentAccess         `json:"access"`
+	// SlackEnabled says incidents get Slack channels; SlackChannelURL
+	// opens this one's.
+	SlackEnabled    bool   `json:"slack_enabled"`
+	SlackChannelURL string `json:"slack_channel_url,omitempty"`
 }
 
 func writeMajorIncidentDetail(w http.ResponseWriter, status int, inc *models.MajorIncident, access majorIncidentAccess) {
@@ -212,7 +257,11 @@ func writeMajorIncidentDetail(w http.ResponseWriter, status int, inc *models.Maj
 		writeMajorIncidentError(w, "alerts", err)
 		return
 	}
-	WriteJSON(w, status, majorIncidentDetail{MajorIncident: inc, Events: events, Alerts: alerts, Access: access})
+	detail := majorIncidentDetail{MajorIncident: inc, Events: events, Alerts: alerts, Access: access, SlackEnabled: incidentslack.Enabled()}
+	if base := incidentslack.TeamURL(); base != "" && inc.SlackChannelID != "" {
+		detail.SlackChannelURL = strings.TrimSuffix(base, "/") + "/archives/" + inc.SlackChannelID
+	}
+	WriteJSON(w, status, detail)
 }
 
 // reloadMajorIncidentDetail answers with the incident as it is now.
@@ -253,6 +302,11 @@ type createMajorIncidentRequest struct {
 	AlertIDs []int64 `json:"alert_ids"`
 	// OpenedAt is the opened marker's time, now when left out.
 	OpenedAt *time.Time `json:"opened_at"`
+	// SlackMembers are Slack-only team members, by Slack user ID.
+	SlackMembers []string `json:"slack_members"`
+	// InviteTeam invites the whole team to the incident's Slack channel;
+	// the lead is invited anyway.
+	InviteTeam bool `json:"invite_team"`
 }
 
 // CreateMajorIncidentHandler handles POST /api/major-incidents (edit level
@@ -288,7 +342,11 @@ func CreateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 			WriteError(w, http.StatusBadRequest, fmt.Sprintf("unknown user %q", lead))
 			return
 		}
-		team, err := buildMajorIncidentTeam(names, req.Members, lead, claims.Username, nil)
+		slackIDs := req.SlackMembers
+		if slackIDs == nil {
+			slackIDs = []string{}
+		}
+		team, err := buildMajorIncidentTeam(r.Context(), names, req.Members, lead, claims.Username, slackIDs, nil)
 		if err != nil {
 			WriteError(w, http.StatusBadRequest, err.Error())
 			return
@@ -316,6 +374,7 @@ func CreateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 			return
 		}
 		announceMajorIncident(inc, names[lead])
+		incidentslack.IncidentOpened(inc.ID, req.InviteTeam)
 		writeMajorIncidentDetail(w, http.StatusCreated, inc, majorIncidentAccessFor(claims, inc))
 	}
 }
@@ -345,6 +404,8 @@ type updateMajorIncidentRequest struct {
 	Status  *string   `json:"status"`
 	Lead    *string   `json:"lead"`
 	Members *[]string `json:"members"`
+	// SlackMembers replaces the Slack-only members, by Slack user ID.
+	SlackMembers *[]string `json:"slack_members"`
 }
 
 // UpdateMajorIncidentHandler handles PATCH /api/major-incidents/{id}. The
@@ -361,7 +422,7 @@ func UpdateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 			WriteError(w, http.StatusBadRequest, "Invalid request body")
 			return
 		}
-		if (req.Lead != nil || req.Members != nil) && !access.Manage {
+		if (req.Lead != nil || req.Members != nil || req.SlackMembers != nil) && !access.Manage {
 			WriteError(w, http.StatusForbidden, "Only the lead or an admin can change the lead or team")
 			return
 		}
@@ -425,7 +486,8 @@ func UpdateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 		}
 
 		setMembers := false
-		if req.Lead != nil || req.Members != nil {
+		var invite []string
+		if req.Lead != nil || req.Members != nil || req.SlackMembers != nil {
 			names := userDisplayNames(usersCfg)
 			lead := inc.Lead
 			if req.Lead != nil {
@@ -439,7 +501,11 @@ func UpdateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 			if req.Members != nil {
 				usernames = *req.Members
 			}
-			team, err := buildMajorIncidentTeam(names, usernames, lead, inc.CreatedBy, inc.Members)
+			var slackIDs []string
+			if req.SlackMembers != nil {
+				slackIDs = append([]string{}, *req.SlackMembers...)
+			}
+			team, err := buildMajorIncidentTeam(r.Context(), names, usernames, lead, inc.CreatedBy, slackIDs, inc.Members)
 			if err != nil {
 				WriteError(w, http.StatusBadRequest, err.Error())
 				return
@@ -448,6 +514,17 @@ func UpdateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 				add(models.MajorIncidentEventLead, fmt.Sprintf("Lead changed from %s to %s", nameOr(names, inc.Lead), names[lead]), inc.Lead, lead)
 				inc.Lead = lead
 			}
+			for _, m := range team {
+				if m.Username == "" && !slices.Contains(slackMemberIDs(inc.Members), m.SlackUserID) {
+					add(models.MajorIncidentEventMember, m.Name+" (Slack) added to the team", nil, m.SlackUserID)
+				}
+			}
+			for _, m := range inc.Members {
+				if m.Username == "" && !slices.Contains(slackMemberIDs(team), m.SlackUserID) {
+					add(models.MajorIncidentEventMember, m.Name+" (Slack) removed from the team", m.SlackUserID, nil)
+				}
+			}
+			invite = addedSlackIDs(inc.Members, team)
 			before := memberUsernames(inc.Members)
 			after := memberUsernames(team)
 			for _, u := range after {
@@ -469,6 +546,8 @@ func UpdateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 				writeMajorIncidentError(w, "update", err)
 				return
 			}
+			incidentslack.EventsAdded(inc.ID, events)
+			incidentslack.MembersAdded(inc.ID, invite)
 		}
 		reloadMajorIncidentDetail(w, claims, inc.ID)
 	}
@@ -518,6 +597,7 @@ func AddMajorIncidentUpdateHandler(w http.ResponseWriter, r *http.Request) {
 		writeMajorIncidentError(w, "add update", err)
 		return
 	}
+	incidentslack.EventsAdded(inc.ID, []models.MajorIncidentEvent{e})
 	WriteJSON(w, http.StatusCreated, e)
 }
 
@@ -655,6 +735,7 @@ func CloseMajorIncidentHandler(w http.ResponseWriter, r *http.Request) {
 		writeMajorIncidentError(w, "close", err)
 		return
 	}
+	incidentslack.Closed(inc.ID, claims.Username)
 	reloadMajorIncidentDetail(w, claims, inc.ID)
 }
 
@@ -687,6 +768,7 @@ func ReopenMajorIncidentHandler(w http.ResponseWriter, r *http.Request) {
 		writeMajorIncidentError(w, "reopen", err)
 		return
 	}
+	incidentslack.Reopened(inc.ID, claims.Username)
 	reloadMajorIncidentDetail(w, claims, inc.ID)
 }
 
@@ -720,4 +802,50 @@ func trimReport(r models.MajorIncidentReport) models.MajorIncidentReport {
 		*f = strings.TrimSpace(*f)
 	}
 	return r
+}
+
+// CreateMajorIncidentSlackChannelHandler handles POST
+// /api/major-incidents/{id}/slack-channel (lead and admins): creates the
+// channel of an incident that has none, as when opening it failed.
+func CreateMajorIncidentSlackChannelHandler(w http.ResponseWriter, r *http.Request) {
+	inc, access, claims := loadMajorIncident(w, r)
+	if inc == nil {
+		return
+	}
+	if !access.Manage {
+		WriteError(w, http.StatusForbidden, "Only the lead or an admin can create the channel")
+		return
+	}
+	if !incidentslack.Enabled() {
+		WriteError(w, http.StatusConflict, "Slack channels are off: jman-api needs slackToken and slackAppToken")
+		return
+	}
+	if inc.SlackChannelID != "" {
+		WriteError(w, http.StatusConflict, "The incident has a channel")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+	defer cancel()
+	if err := incidentslack.CreateChannel(ctx, inc.ID, true); err != nil {
+		verb.LogPrintf(verb.Normal, "major incidents: channel for %s: %v", inc.Ref(), err)
+		WriteError(w, http.StatusBadGateway, "Slack: "+err.Error())
+		return
+	}
+	reloadMajorIncidentDetail(w, claims, inc.ID)
+}
+
+// SlackUsersHandler handles GET /api/slack/users: the workspace's people,
+// for adding Slack-only members to an incident's team. enabled is false
+// when Slack channels are off.
+func SlackUsersHandler(w http.ResponseWriter, r *http.Request) {
+	users, err := incidentslack.Users(r.Context())
+	if err != nil {
+		verb.LogPrintf(verb.Normal, "slack users: %v", err)
+		WriteError(w, http.StatusBadGateway, "Failed to list Slack users")
+		return
+	}
+	if users == nil {
+		users = []incidentslack.User{}
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"enabled": incidentslack.Enabled(), "users": users})
 }

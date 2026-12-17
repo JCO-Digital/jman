@@ -1473,6 +1473,16 @@ export interface MajorIncidentDetail extends MajorIncident {
 	events: MajorIncidentEvent[];
 	alerts: Incident[];
 	access: MajorIncidentAccess;
+	/** Incidents get Slack channels (jman-api has the Slack tokens). */
+	slack_enabled: boolean;
+	slack_channel_url?: string;
+}
+
+/** A Slack workspace member, for Slack-only team members. */
+export interface SlackUser {
+	id: string;
+	name: string;
+	real_name: string;
 }
 
 export interface NewMajorIncident {
@@ -1484,6 +1494,10 @@ export interface NewMajorIncident {
 	members: string[];
 	alert_ids: number[];
 	opened_at?: string;
+	/** Slack-only team members, by Slack user ID. */
+	slack_members: string[];
+	/** Invite the whole team to the Slack channel; the lead always is. */
+	invite_team: boolean;
 }
 
 // ---------------------------------------------------------------------------

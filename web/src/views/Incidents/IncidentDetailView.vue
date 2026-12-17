@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import ViewHeader from "../../components/ViewHeader.vue";
 import AppIcon from "../../components/AppIcon.vue";
 import IncidentReportModal from "../../components/IncidentReportModal.vue";
+import SlackMemberPicker from "../../components/SlackMemberPicker.vue";
 import {
 	useMajorIncidentStore,
 	type MajorIncidentChanges,
@@ -106,23 +107,43 @@ async function saveDetails() {
 // --- Team ----------------------------------------------------------------
 
 const editingTeam = ref(false);
-const team = reactive({ lead: "", members: [] as string[] });
+const team = reactive({
+	lead: "",
+	members: [] as string[],
+	slack_members: [] as string[],
+});
 function editTeam() {
 	if (!inc.value) return;
 	team.lead = inc.value.lead;
 	team.members = inc.value.members
 		.map((m) => m.username)
 		.filter((u): u is string => !!u);
+	team.slack_members = inc.value.members
+		.filter((m) => !m.username && m.slack_user_id)
+		.map((m) => m.slack_user_id!);
+	if (inc.value.slack_enabled) store.fetchSlackUsers().catch(() => undefined);
 	editingTeam.value = true;
 }
+/** Names of the Slack-only members, for the picker. */
+const slackNames = computed(() =>
+	Object.fromEntries(
+		(inc.value?.members ?? [])
+			.filter((m) => !m.username && m.slack_user_id)
+			.map((m) => [m.slack_user_id!, m.name]),
+	),
+);
 function toggleMember(username: string, on: boolean) {
 	team.members = on
 		? [...team.members, username]
 		: team.members.filter((m) => m !== username);
 }
 async function saveTeam() {
-	if (await update({ lead: team.lead, members: team.members }))
-		editingTeam.value = false;
+	const changes: MajorIncidentChanges = {
+		lead: team.lead,
+		members: team.members,
+	};
+	if (inc.value?.slack_enabled) changes.slack_members = team.slack_members;
+	if (await update(changes)) editingTeam.value = false;
 }
 const sortedUsers = computed(() =>
 	[...userStore.users].sort((a, b) =>
@@ -223,6 +244,18 @@ async function unlink(alertId: number, label: string) {
 	);
 }
 
+// --- Slack ---------------------------------------------------------------
+
+const creatingChannel = ref(false);
+async function createChannel() {
+	creatingChannel.value = true;
+	await run(
+		() => store.createSlackChannel(inc.value!.id),
+		"Slack channel created",
+	);
+	creatingChannel.value = false;
+}
+
 // --- Close, reopen, report -----------------------------------------------
 
 const reportModal = ref<null | "close" | "edit">(null);
@@ -316,6 +349,29 @@ const openFor = computed(() =>
 						<option value="open">Open</option>
 						<option value="monitoring">Monitoring</option>
 					</select>
+					<a
+						v-if="inc.slack_channel_url"
+						class="btn btn-outline"
+						:href="inc.slack_channel_url"
+						target="_blank"
+						rel="noopener"
+						title="The incident's Slack channel"
+					>
+						Slack channel
+					</a>
+					<button
+						v-else-if="
+							inc.slack_enabled &&
+							inc.access.manage &&
+							inc.status !== 'closed'
+						"
+						class="btn btn-outline"
+						:disabled="creatingChannel"
+						title="Opening the incident didn't create its Slack channel; try again"
+						@click="createChannel"
+					>
+						Create Slack channel
+					</button>
 					<RouterLink
 						class="btn btn-outline"
 						:to="{
@@ -401,6 +457,13 @@ const openFor = computed(() =>
 								>
 								<span v-if="e.author" class="sub-text">
 									· {{ authorName(e) }}</span
+								>
+								<span
+									v-if="e.kind === 'slack_message'"
+									class="sub-text"
+									>· in Slack{{
+										e.data?.edited ? " (edited)" : ""
+									}}</span
 								>
 								<button
 									v-if="
@@ -596,8 +659,17 @@ const openFor = computed(() =>
 						</div>
 						<p class="sub-text text-xs">
 							The lead and whoever opened the incident are always
-							on the team.
+							on the team. People added are invited to the Slack
+							channel.
 						</p>
+						<div v-if="inc.slack_enabled" class="form-group">
+							<label>People from Slack</label>
+							<SlackMemberPicker
+								v-model="team.slack_members"
+								:users="store.slack?.users ?? []"
+								:names="slackNames"
+							/>
+						</div>
 						<div class="form-actions">
 							<button
 								type="button"

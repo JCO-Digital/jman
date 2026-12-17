@@ -186,3 +186,19 @@ func TestMajorIncidentAccess(t *testing.T) {
 		t.Errorf("second reopen = %d", rr.Code)
 	}
 }
+
+func TestMajorIncidentSlackMembersNeedSlack(t *testing.T) {
+	mux, _ := majorIncidentServer(t)
+	rr := callAs(t, mux, "alice", "POST", "/api/major-incidents", map[string]any{
+		"title": "x", "severity": "warning", "slack_members": []string{"UEXT"},
+	})
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("Slack-only member without Slack = %d %s", rr.Code, rr.Body)
+	}
+	var detail majorIncidentDetail
+	rr = callAs(t, mux, "alice", "POST", "/api/major-incidents", map[string]any{"title": "x", "severity": "warning"})
+	json.Unmarshal(rr.Body.Bytes(), &detail)
+	if rr.Code != http.StatusCreated || detail.SlackEnabled || detail.SlackChannelURL != "" {
+		t.Errorf("create without Slack = %d %+v", rr.Code, detail)
+	}
+}

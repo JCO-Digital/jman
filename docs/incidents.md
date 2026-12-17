@@ -5,8 +5,8 @@ that creates a channel and invites people. jman takes this over: an incident
 is opened by a person, worked in jman and its own Slack channel, and closed
 with a report.
 
-Phase 1 (incidents in jman) is built; Slack channels, the nag and the AI
-agents are not yet. This document is the plan; update it as phases land.
+Phases 1 (incidents in jman) and 2 (Slack channels) are built; the nag
+and the AI agents are not yet. This document is the plan; update it as phases land.
 
 ## Terms
 
@@ -187,6 +187,21 @@ needs the bot to create channels and read their messages.
 - **Channel name:** `inc-<id>-<slug>`, lowercase and cut to Slack's 80
   characters. It is set once and kept when the title changes.
 - **Only one jman runs Socket Mode**, the API server.
+- **Built in** `internal/incidentslack`, started by jman-api when both
+  `slackToken` and `slackAppToken` are set; without them incidents have no
+  channels and everything else works. Channel changes run one at a time,
+  in order, after the change in jman is saved; a failure is logged and
+  doesn't undo it. A channel that couldn't be created can be created
+  again from the incident.
+- **Posted to the channel:** the summary when it's created, updates, and
+  status, severity, lead, team and detail changes, closing (with a link to
+  the report) and reopening.
+- **From the channel:** messages people write, by the team member with
+  that Slack ID or by their Slack name, with @mentions and links made
+  readable. Edits change the entry; a deletion keeps it with the text
+  "(message deleted in Slack)". Catching up after a reconnect reads the
+  channel's history, which has no thread replies: those come only as
+  events while connected.
 - **Slack IDs:** users without `slack_id` keep working through the fallback.
   Slack-only team members are found with `users.list` (cached) and stored
   by Slack user ID.
@@ -236,6 +251,11 @@ Under `/api/major-incidents` (`internal/api/major_incident_handlers.go`):
 | `POST /{id}/close` | The report and an optional `closed_at` |
 | `POST /{id}/reopen` | An optional `opened_at` |
 | `PUT /{id}/report` | The report's sections |
+| `POST /{id}/slack-channel` | Create the Slack channel when opening the incident didn't |
+
+`GET /api/slack/users` lists the Slack workspace's people for Slack-only
+team members. `POST /` and `PATCH /{id}` take them as `slack_members`
+(Slack user IDs), and `POST /` takes `invite_team`.
 
 Escalating fills the form's start time from the alert's `down_since`. The
 web UI has the list (`/incidents`), the incident (`/incidents/<id>`) and the
@@ -249,7 +269,7 @@ print-styled report (`/incidents/<id>/report`).
 1. **Incidents in jman (built):** the tables, the API, start and escalate, the
    timeline, close and reopen, the report page with PDF via print,
    announcements in `slackMonitorChannel`. Usable on its own.
-2. **Slack channel:** Socket Mode, channel create, invite and archive,
+2. **Slack channel (built):** Socket Mode, channel create, invite and archive,
    Slack-only team members,
    channel messages in the timeline with history caught up on reconnect,
    updates posted to the channel. Needs the

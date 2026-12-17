@@ -146,6 +146,8 @@ func RegisterHandlers(mux *http.ServeMux, version string, usersCfg config.UsersC
 	mux.Handle("POST /api/major-incidents/{id}/close", basic(CloseMajorIncidentHandler))
 	mux.Handle("POST /api/major-incidents/{id}/reopen", basic(ReopenMajorIncidentHandler))
 	mux.Handle("PUT /api/major-incidents/{id}/report", basic(UpdateMajorIncidentReportHandler))
+	mux.Handle("POST /api/major-incidents/{id}/slack-channel", basic(CreateMajorIncidentSlackChannelHandler))
+	mux.Handle("GET /api/slack/users", basic(SlackUsersHandler))
 
 	// --- AI gateway (advisory agents; see docs/ai-gateway.md) ---
 	mux.Handle("GET /api/ai/status", basic(AIStatusHandler))

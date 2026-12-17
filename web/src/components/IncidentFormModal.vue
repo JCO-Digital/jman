@@ -6,6 +6,7 @@ import { useAuthStore } from "../stores/auth";
 import { useUserStore } from "../stores/user";
 import { useToastStore } from "../stores/toast";
 import AppIcon from "./AppIcon.vue";
+import SlackMemberPicker from "./SlackMemberPicker.vue";
 import type { Incident, MajorIncident, MajorIncidentSeverity } from "../types";
 import {
 	alertLabel,
@@ -49,6 +50,8 @@ const form = reactive({
 		: "critical") as MajorIncidentSeverity,
 	lead: me,
 	members: [] as string[],
+	slack_members: [] as string[],
+	invite_team: true,
 	// Escalating starts the clock when the alert did.
 	opened_at: alert ? toLocalInput(alert.down_since) : "",
 });
@@ -60,6 +63,8 @@ const titleInput = ref<HTMLInputElement | null>(null);
 onMounted(async () => {
 	userStore.ensureUsers();
 	nextTick(() => titleInput.value?.focus());
+	// Slack-only members and the invite need Slack channels.
+	store.fetchSlackUsers().catch(() => undefined);
 	if (alert) {
 		try {
 			openIncidents.value = await store.fetchActive();
@@ -75,6 +80,8 @@ const otherUsers = computed(() =>
 		.filter((u) => u.username !== form.lead && u.username !== me)
 		.sort((a, b) => a.displayName.localeCompare(b.displayName)),
 );
+
+const slackEnabled = computed(() => !!store.slack?.enabled);
 
 function toggleMember(username: string, on: boolean) {
 	form.members = on
@@ -112,6 +119,8 @@ async function save() {
 			members: form.members.filter((m) => m !== form.lead),
 			alert_ids: alert ? [alert.id] : [],
 			opened_at: fromLocalInput(form.opened_at),
+			slack_members: slackEnabled.value ? form.slack_members : [],
+			invite_team: form.invite_team,
 		});
 		toast.addToast(`${incidentRef(created)} opened`, "success");
 		emit("saved", created.id);
@@ -278,6 +287,25 @@ async function save() {
 							</label>
 						</div>
 					</div>
+					<template v-if="slackEnabled">
+						<div class="form-group">
+							<label>People from Slack</label>
+							<p class="sub-text text-xs">
+								Partners and others who aren't jman users: they
+								join the incident's Slack channel but can't open
+								it in jman.
+							</p>
+							<SlackMemberPicker
+								v-model="form.slack_members"
+								:users="store.slack?.users ?? []"
+							/>
+						</div>
+						<label class="checkbox-label">
+							<input v-model="form.invite_team" type="checkbox" />
+							Invite the team to the incident's Slack channel (the
+							lead always is)
+						</label>
+					</template>
 				</template>
 
 				<p v-if="saveError" class="form-error">{{ saveError }}</p>

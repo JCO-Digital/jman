@@ -12,6 +12,7 @@ import (
 	"github.com/JCO-Digital/jman/internal/backup"
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
+	"github.com/JCO-Digital/jman/internal/incidentslack"
 	"github.com/JCO-Digital/jman/internal/monitor"
 	"github.com/JCO-Digital/jman/internal/refresh"
 	"github.com/JCO-Digital/jman/internal/tasks"
@@ -100,6 +101,13 @@ func runServe(cmd *cobra.Command, args []string) error {
 	// Start the AI gateway (off unless aiEnabled is set)
 	if err := ai.Start(cmd.Context(), agents.All()...); err != nil {
 		return err
+	}
+
+	// Give incidents Slack channels (off without slackAppToken). A Slack
+	// that can't be reached leaves incidents without channels rather than
+	// keeping jman-api down.
+	if err := incidentslack.Start(cmd.Context()); err != nil {
+		log.Printf("Incident Slack channels are off: %v", err)
 	}
 
 	// Start the site-monitoring scheduler
