@@ -31,6 +31,10 @@ type AppConfig struct {
 	SlackChannel        string `toml:"slackChannel" mapstructure:"slackChannel"`
 	SlackMonitorChannel string `toml:"slackMonitorChannel" mapstructure:"slackMonitorChannel"`
 	SlackTasksChannel   string `toml:"slackTasksChannel" mapstructure:"slackTasksChannel"`
+	// SlackAppToken is the Slack app's app-level token (xapp-…, scope
+	// connections:write). With it, jman-api connects to Slack in Socket Mode
+	// to give each incident its own channel (docs/incidents.md).
+	SlackAppToken string `toml:"slackAppToken" mapstructure:"slackAppToken"`
 	// TokenPagerDuty is the PagerDuty Events API v2 routing (integration) key.
 	// Leave unset to disable PagerDuty alerting entirely.
 	TokenPagerDuty string `toml:"pagerdutyRoutingKey" mapstructure:"pagerdutyRoutingKey"`
@@ -353,6 +357,7 @@ func loadConfig() error {
 		"slackChannel":                      "SLACKCHANNEL",
 		"slackMonitorChannel":               "SLACKMONITORCHANNEL",
 		"slackTasksChannel":                 "SLACKTASKSCHANNEL",
+		"slackAppToken":                     "SLACKAPPTOKEN",
 		"slackSecurityChannel":              "SLACKSECURITYCHANNEL",
 		"scanSlackSeverity":                 "SCANSLACKSEVERITY",
 		"agentScanInterval":                 "AGENTSCANINTERVAL",

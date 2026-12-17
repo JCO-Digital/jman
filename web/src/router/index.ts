@@ -239,8 +239,27 @@ const router = createRouter({
 			props: true,
 		},
 		{
+			// Incidents opened by people; alerts are under Monitoring.
 			path: "/incidents",
-			redirect: (to) => ({ path: "/monitoring", query: to.query }),
+			name: "incidents",
+			meta: { nav: "incidents", width: "wide" },
+			component: () => import("../views/Incidents/IncidentsListView.vue"),
+		},
+		{
+			path: "/incidents/:id(\\d+)",
+			name: "incident",
+			meta: { nav: "incidents", width: "wide", title: "Incident" },
+			component: () =>
+				import("../views/Incidents/IncidentDetailView.vue"),
+			props: true,
+		},
+		{
+			path: "/incidents/:id(\\d+)/report",
+			name: "incident-report",
+			meta: { nav: "incidents", title: "Incident report" },
+			component: () =>
+				import("../views/Incidents/IncidentReportView.vue"),
+			props: true,
 		},
 		{
 			// /updates[/<job id>]: the update text diffs of the last week;

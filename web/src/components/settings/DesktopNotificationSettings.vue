@@ -24,8 +24,8 @@ const options: {
 	},
 	{
 		key: "incidents",
-		label: "Incidents",
-		hint: "A site going down or a new security incident, whether or not jman is in front.",
+		label: "Alerts",
+		hint: "A site going down, an alert or a new security alert, whether or not jman is in front.",
 	},
 ];
 

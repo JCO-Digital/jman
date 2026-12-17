@@ -46,7 +46,10 @@ type Incident struct {
 	AlertName string `json:"alert_name,omitempty"`
 	// AlertKey identifies an alert incident's alert: the reporting
 	// heartbeat check and the alert's fingerprint.
-	AlertKey  string    `json:"-"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	AlertKey string `json:"-"`
+	// MajorIncidentID is the incident the alert was escalated to, 0 when
+	// it wasn't.
+	MajorIncidentID int64     `json:"major_incident_id,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }

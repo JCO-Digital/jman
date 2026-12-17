@@ -1376,6 +1376,8 @@ export interface Incident {
 	resolved_by?: string | null;
 	resolved_at?: string | null;
 	pd_triggered: boolean;
+	/** The incident (major incident) the alert was escalated to. */
+	major_incident_id?: number;
 	created_at: string;
 	updated_at: string;
 }
@@ -1385,6 +1387,117 @@ export interface IncidentsResponse {
 	total: number;
 	active_count: number;
 	active_by_type?: Partial<Record<IncidentType, number>>;
+}
+
+// ---------------------------------------------------------------------------
+// Incidents: opened by people and worked in jman (major incidents in the
+// API; the Incident type above is an alert). See docs/incidents.md.
+// ---------------------------------------------------------------------------
+
+export type MajorIncidentStatus = "open" | "monitoring" | "closed";
+export type MajorIncidentSeverity = "warning" | "critical";
+
+export interface MajorIncidentReport {
+	summary: string;
+	impact: string;
+	timeline: string;
+	root_cause: string;
+	resolution: string;
+	follow_ups: string;
+}
+
+export interface MajorIncidentMember {
+	/** A jman user; Slack-only members have only a Slack user ID. */
+	username?: string;
+	slack_user_id?: string;
+	name: string;
+}
+
+export interface MajorIncidentPeriod {
+	opened_at: string;
+	closed_at?: string;
+}
+
+export interface MajorIncident {
+	id: number;
+	title: string;
+	description: string;
+	impact: string;
+	severity: MajorIncidentSeverity;
+	status: MajorIncidentStatus;
+	lead: string;
+	slack_channel_id?: string;
+	report: MajorIncidentReport;
+	created_by: string;
+	created_at: string;
+	updated_at: string;
+	members: MajorIncidentMember[];
+	periods: MajorIncidentPeriod[];
+}
+
+export type MajorIncidentEventKind =
+	| "opened"
+	| "closed"
+	| "update"
+	| "slack_message"
+	| "status"
+	| "severity"
+	| "lead"
+	| "member"
+	| "details"
+	| "alert_linked"
+	| "alert_unlinked"
+	| "nag"
+	| "ai_draft";
+
+export interface MajorIncidentEvent {
+	id: number;
+	incident_id: number;
+	kind: MajorIncidentEventKind;
+	occurred_at: string;
+	recorded_at: string;
+	author: string;
+	text: string;
+	slack_ts?: string;
+	data?: Record<string, unknown>;
+}
+
+export interface MajorIncidentAccess {
+	/** The team and admins: updates, details, status, severity, alerts. */
+	write: boolean;
+	/** The lead and admins: lead and team, close, reopen, markers, report. */
+	manage: boolean;
+}
+
+export interface MajorIncidentDetail extends MajorIncident {
+	events: MajorIncidentEvent[];
+	alerts: Incident[];
+	access: MajorIncidentAccess;
+	/** Incidents get Slack channels (jman-api has the Slack tokens). */
+	slack_enabled: boolean;
+	slack_channel_url?: string;
+}
+
+/** A Slack workspace member, for Slack-only team members. */
+export interface SlackUser {
+	id: string;
+	name: string;
+	real_name: string;
+}
+
+export interface NewMajorIncident {
+	title: string;
+	description: string;
+	impact: string;
+	severity: MajorIncidentSeverity;
+	lead: string;
+	members: string[];
+	alert_ids: number[];
+	opened_at?: string;
+	/** Slack-only team members, by Slack user ID. */
+	slack_members: string[];
+	/** Invite the whole team to the Slack channel; the lead always is. */
+	invite_team: boolean;
 }
 
 // ---------------------------------------------------------------------------

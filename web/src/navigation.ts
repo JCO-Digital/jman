@@ -9,6 +9,7 @@ export type NavKey =
 	| "updates"
 	| "users"
 	| "monitoring"
+	| "incidents"
 	| "tasks"
 	| "organizations"
 	| "assets"
@@ -21,8 +22,10 @@ export interface NavItem {
 	label: string;
 	to: string;
 	icon: string;
-	/** Shows the count of open incidents and overdue vulnerabilities. */
+	/** Shows the count of active alerts and overdue vulnerabilities. */
 	monitoringBadge?: boolean;
+	/** Shows the count of open incidents the user sees. */
+	incidentBadge?: boolean;
 }
 
 export interface NavGroup {
@@ -65,6 +68,13 @@ export const navGroups: NavGroup[] = [
 				to: "/monitoring",
 				icon: "activity",
 				monitoringBadge: true,
+			},
+			{
+				key: "incidents",
+				label: "Incidents",
+				to: "/incidents",
+				icon: "alert",
+				incidentBadge: true,
 			},
 		],
 	},

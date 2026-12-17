@@ -699,3 +699,29 @@ kbd {
 		display: none;
 	}
 }
+
+/* ---- Print ----
+   Pages print without the shell; the incident report is made to be saved
+   as PDF this way. Anything marked .no-print is left out too. */
+
+@media print {
+	body {
+		background: #fff;
+	}
+
+	.app-shell.has-nav {
+		display: block;
+	}
+
+	.app-sidebar,
+	.app-main > :not(.main-content),
+	.toast-container,
+	.task-center,
+	.no-print {
+		display: none !important;
+	}
+
+	.app-main {
+		min-height: 0;
+	}
+}

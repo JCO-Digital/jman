@@ -18,6 +18,7 @@ import ScanFindingsTable from "./ScanFindingsTable.vue";
 import ScanTriageModal from "./ScanTriageModal.vue";
 import SectionBar from "./SectionBar.vue";
 import EmptyState from "./EmptyState.vue";
+import AlertEscalation from "./AlertEscalation.vue";
 import {
 	pluginName,
 	pluginSlug,
@@ -351,7 +352,7 @@ async function dismiss(findings: ScanFinding[]) {
 	const n = findings.length;
 	if (
 		!(await confirm(
-			`Dismiss ${n} finding${n === 1 ? "" : "s"}? A finding the agent reports again opens again. An incident left without open findings is closed.`,
+			`Dismiss ${n} finding${n === 1 ? "" : "s"}? A finding the agent reports again opens again. An alert left without open findings is closed.`,
 			{ confirmLabel: "Dismiss" },
 		))
 	) {
@@ -423,15 +424,15 @@ async function closeIncident(inc: Incident) {
 	}
 	if (
 		!(await confirm(
-			`Close the security incident for ${inc.domain}? ${present}Its open findings are closed too; if a file with the same content is found again, the incident reopens.`,
-			{ confirmLabel: "Close incident" },
+			`Close the security alert for ${inc.domain}? ${present}Its open findings are closed too; if a file with the same content is found again, the alert reopens.`,
+			{ confirmLabel: "Close alert" },
 		))
 	) {
 		return;
 	}
 	try {
 		await incidentStore.closeIncident(inc.id);
-		toastStore.addToast(`Closed incident for ${inc.domain}`, "success");
+		toastStore.addToast(`Closed alert for ${inc.domain}`, "success");
 		await afterTriage();
 	} catch (e) {
 		toastStore.addToast(
@@ -589,9 +590,7 @@ async function removeAck(id: number, path: string) {
 							Paging
 						</span>
 					</template>
-					<span v-else class="status-badge badge-sm"
-						>No incident</span
-					>
+					<span v-else class="status-badge badge-sm">No alert</span>
 					<div class="actions-group">
 						<RouterLink
 							v-if="g.siteId"
@@ -601,6 +600,10 @@ async function removeAck(id: number, path: string) {
 							Site
 						</RouterLink>
 						<template v-if="g.incident">
+							<AlertEscalation
+								:alert="g.incident"
+								@escalated="scanStore.fetchActiveIncidents()"
+							/>
 							<button
 								v-if="g.incident.status === 'open'"
 								class="btn btn-sm btn-outline"

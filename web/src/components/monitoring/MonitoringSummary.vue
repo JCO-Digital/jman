@@ -177,7 +177,7 @@ function since(iso: string): string {
 				</li>
 			</ul>
 			<p v-else class="sub-text watching">
-				No security incidents.
+				No security alerts.
 				<template v-if="scannedSites !== null">
 					Scanning {{ scannedSites }} site{{
 						scannedSites === 1 ? "" : "s"

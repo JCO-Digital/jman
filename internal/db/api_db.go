@@ -133,12 +133,17 @@ func (t apiTx) Exec(query string, args ...any) (sql.Result, error) {
 	return t.Tx.Exec(query, normalizeArgs(args)...)
 }
 
-// inAPITx runs fn in one transaction on api.db and commits it unless fn
-// returns an error. With SQLite, a statement that fails inside it doesn't
-// abort the transaction, so fn can skip a bad row and go on. Writing many
-// rows in one transaction takes the write lock and syncs the WAL once
-// instead of once per row.
-func inAPITx(fn func(ex execer) error) error {
+func (t apiTx) Query(query string, args ...any) (*sql.Rows, error) {
+	return t.Tx.Query(query, normalizeArgs(args)...)
+}
+
+func (t apiTx) QueryRow(query string, args ...any) *sql.Row {
+	return t.Tx.QueryRow(query, normalizeArgs(args)...)
+}
+
+// withAPITx is inAPITx for a function that also reads in the
+// transaction.
+func withAPITx(fn func(tx apiTx) error) error {
 	db := GetAPIDB()
 	if db == nil {
 		return fmt.Errorf("database not initialized")
@@ -155,4 +160,13 @@ func inAPITx(fn func(ex execer) error) error {
 		return fmt.Errorf("failed to commit transaction: %w", err)
 	}
 	return nil
+}
+
+// inAPITx runs fn in one transaction on api.db and commits it unless fn
+// returns an error. With SQLite, a statement that fails inside it doesn't
+// abort the transaction, so fn can skip a bad row and go on. Writing many
+// rows in one transaction takes the write lock and syncs the WAL once
+// instead of once per row.
+func inAPITx(fn func(ex execer) error) error {
+	return withAPITx(func(tx apiTx) error { return fn(tx) })
 }
