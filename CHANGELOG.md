@@ -1,5 +1,17 @@
 # Changelog
 
+## 7.61.0 (2026-12-17)
+
+#### Features
+
+- incidents: a major severity between warning and critical (d37c46c)
+- incidents: AI severity suggestion, report draft and status summary (66046b7)
+- incidents: remind the lead when an incident goes quiet (78acb40)
+
+#### Bug Fixes
+
+- incidents: show files shared in Slack as [image] or [file: name] (1377aa3)
+
 ## 7.60.0 (2026-12-17)
 
 #### Features
