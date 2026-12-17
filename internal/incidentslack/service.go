@@ -14,6 +14,7 @@ import (
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
+	"github.com/JCO-Digital/jman/internal/slackemoji"
 	"github.com/JCO-Digital/jman/internal/verb"
 )
 
@@ -430,7 +431,8 @@ func (s *Service) plainText(ctx context.Context, text string) string {
 		}
 		return p[1]
 	})
-	return strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&").Replace(text)
+	text = strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&").Replace(text)
+	return slackemoji.Replace(text)
 }
 
 // messageText is a message's text for the timeline: the text made plain,

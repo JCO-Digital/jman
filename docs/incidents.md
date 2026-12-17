@@ -210,7 +210,8 @@ needs the bot to create channels and read their messages.
   the report) and reopening.
 - **From the channel:** messages people write, by the team member with
   that Slack ID or by their Slack name, with @mentions and links made
-  readable. Edits change the entry; a deletion keeps it with the text
+  readable and the common emoji codes (`:+1::skin-tone-2:`) turned into
+  emoji (`internal/slackemoji`; custom workspace emoji stay as codes). Edits change the entry; a deletion keeps it with the text
   "(message deleted in Slack)". Catching up after a reconnect reads the
   channel's history, which has no thread replies: those come only as
   events while connected.
