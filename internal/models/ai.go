@@ -115,6 +115,9 @@ type AIAgentInfo struct {
 	// Batch says the agent's scheduled runs go through the Message Batches
 	// API, and that callers may ask for a batched run.
 	Batch bool `json:"batch"`
+	// Private agents are run through the API of the data they are about,
+	// not POST /api/ai/agents/{name}/runs, and their runs aren't listed.
+	Private bool `json:"private,omitempty"`
 }
 
 // AIStatus is the gateway's state for GET /api/ai/status.

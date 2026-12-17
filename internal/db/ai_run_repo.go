@@ -193,7 +193,9 @@ func GetAIRun(id string) (*models.AIRun, error) {
 type AIRunFilter struct {
 	Agent  string
 	Status string
-	Limit  int
+	// ExcludeAgents leaves out the runs of these agents.
+	ExcludeAgents []string
+	Limit         int
 }
 
 // ListAIRuns returns runs, newest first, without their tool calls.
@@ -211,6 +213,12 @@ func ListAIRuns(f AIRunFilter) ([]models.AIRun, error) {
 	if f.Status != "" {
 		where = append(where, "status = ?")
 		args = append(args, f.Status)
+	}
+	if len(f.ExcludeAgents) > 0 {
+		where = append(where, "agent NOT IN (?"+strings.Repeat(", ?", len(f.ExcludeAgents)-1)+")")
+		for _, a := range f.ExcludeAgents {
+			args = append(args, a)
+		}
 	}
 	q := `SELECT ` + aiRunColumns + ` FROM ai_runs`
 	if len(where) > 0 {

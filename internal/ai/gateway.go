@@ -231,6 +231,7 @@ func (g *Gateway) Agents() []models.AIAgentInfo {
 			InputSchema:   spec.InputSchema,
 			ScheduleHours: int(set.ScheduleEvery / time.Hour),
 			Batch:         set.Batch,
+			Private:       spec.Private,
 		}
 		if len(info.InputSchema) == 0 {
 			info.InputSchema = json.RawMessage(`{"type":"object"}`)
@@ -241,6 +242,27 @@ func (g *Gateway) Agents() []models.AIAgentInfo {
 		out = append(out, info)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// Enabled reports whether the gateway runs agents.
+func (g *Gateway) Enabled() bool { return g.disabledReason == "" }
+
+// IsPrivate reports whether name is a private agent (Spec.Private).
+func (g *Gateway) IsPrivate(name string) bool {
+	a, ok := g.agents[name]
+	return ok && a.Spec().Private
+}
+
+// PrivateAgents returns the names of the private agents.
+func (g *Gateway) PrivateAgents() []string {
+	var out []string
+	for name, a := range g.agents {
+		if a.Spec().Private {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
 	return out
 }
 

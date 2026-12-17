@@ -3,6 +3,8 @@ import { reactive, ref } from "vue";
 import AppIcon from "./AppIcon.vue";
 import type { MajorIncidentReport } from "../types";
 import { fromLocalInput } from "../utils/majorIncident";
+import { useMajorIncidentStore } from "../stores/majorIncidents";
+import { useConfirm } from "../composables/useConfirm";
 
 // The incident report's sections: filled in when closing the incident
 // (closing adds the closed marker) or edited later. The report goes to
@@ -15,6 +17,9 @@ const props = defineProps<{
 	closing?: boolean;
 	saving?: boolean;
 	error?: string | null;
+	/** The incident, and whether AI may draft the report. */
+	incidentId: number;
+	aiEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -64,6 +69,41 @@ const sections: {
 	},
 ];
 
+// --- AI draft (incident-report agent) ----------------------------------
+
+const store = useMajorIncidentStore();
+const { confirm } = useConfirm();
+const drafting = ref(false);
+const draftError = ref<string | null>(null);
+const gaps = ref<string[]>([]);
+
+/** Fills the empty sections with the AI's draft, and the written ones too
+ * if the user agrees. */
+async function draft() {
+	drafting.value = true;
+	draftError.value = null;
+	try {
+		const d = await store.draftReport(props.incidentId);
+		const written = sections.filter(
+			(s) => form[s.key].trim() && d[s.key].trim(),
+		);
+		const replace =
+			written.length > 0 &&
+			(await confirm(
+				`${written.map((s) => s.label).join(", ")} already ${written.length === 1 ? "has" : "have"} text. Replace ${written.length === 1 ? "it" : "them"} with the AI's draft too? Cancel keeps ${written.length === 1 ? "it" : "them"} and fills only the empty sections.`,
+				{ confirmLabel: "Replace" },
+			));
+		for (const s of sections) {
+			if (!form[s.key].trim() || replace) form[s.key] = d[s.key];
+		}
+		gaps.value = d.gaps;
+	} catch (e) {
+		draftError.value = (e as Error).message;
+	} finally {
+		drafting.value = false;
+	}
+}
+
 function save() {
 	emit(
 		"save",
@@ -96,11 +136,34 @@ function save() {
 					</button>
 				</div>
 
-				<p class="sub-text">
-					The report goes to customers and partners: keep it clear and
-					leave out internal detail. The incident's own timeline keeps
-					the full record.
-				</p>
+				<div class="report-intro">
+					<p class="sub-text">
+						The report goes to customers and partners: keep it clear
+						and leave out internal detail. The incident's own
+						timeline keeps the full record.
+					</p>
+					<button
+						v-if="aiEnabled"
+						type="button"
+						class="btn btn-outline btn-sm"
+						:disabled="drafting"
+						title="Draft the sections from the incident's record with AI; you review them before saving"
+						@click="draft"
+					>
+						{{
+							drafting
+								? "Drafting… (up to a minute or two)"
+								: "✨ Draft with AI"
+						}}
+					</button>
+				</div>
+				<p v-if="draftError" class="form-error">{{ draftError }}</p>
+				<div v-if="gaps.length" class="report-gaps" role="status">
+					<strong>Check before sending (from the AI draft):</strong>
+					<ul>
+						<li v-for="g in gaps" :key="g">{{ g }}</li>
+					</ul>
+				</div>
 
 				<div v-if="closing" class="form-group">
 					<label for="report-closed-at">Ended</label>
@@ -147,5 +210,28 @@ function save() {
 <style scoped>
 textarea {
 	resize: vertical;
+}
+
+.report-intro {
+	display: flex;
+	gap: 16px;
+	align-items: flex-start;
+	justify-content: space-between;
+
+	button {
+		flex-shrink: 0;
+	}
+}
+
+.report-gaps {
+	margin-bottom: 12px;
+	padding: 8px 12px;
+	border-radius: 6px;
+	background: var(--bg-hover);
+
+	ul {
+		margin: 4px 0 0;
+		padding-left: 20px;
+	}
 }
 </style>

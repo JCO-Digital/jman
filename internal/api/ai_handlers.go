@@ -33,7 +33,7 @@ func ListAIAgentsHandler(w http.ResponseWriter, r *http.Request) {
 // the run still queued or running. Without it, it answers 202 at once.
 func CreateAIRunHandler(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if !ai.Default.HasAgent(name) {
+	if !ai.Default.HasAgent(name) || ai.Default.IsPrivate(name) {
 		WriteError(w, http.StatusNotFound, "Unknown agent")
 		return
 	}
@@ -87,7 +87,7 @@ func CreateAIRunHandler(w http.ResponseWriter, r *http.Request) {
 // Query params: agent, status, limit (default 50, max 500).
 func ListAIRunsHandler(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	f := db.AIRunFilter{Agent: q.Get("agent"), Status: q.Get("status")}
+	f := db.AIRunFilter{Agent: q.Get("agent"), Status: q.Get("status"), ExcludeAgents: ai.Default.PrivateAgents()}
 	if v := q.Get("limit"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 500 {
@@ -108,6 +108,9 @@ func ListAIRunsHandler(w http.ResponseWriter, r *http.Request) {
 // GetAIRunHandler returns one AI run with its tool calls.
 func GetAIRunHandler(w http.ResponseWriter, r *http.Request) {
 	run, err := db.GetAIRun(r.PathValue("id"))
+	if err == nil && ai.Default.IsPrivate(run.Agent) {
+		err = db.ErrAIRunNotFound
+	}
 	if errors.Is(err, db.ErrAIRunNotFound) {
 		WriteError(w, http.StatusNotFound, "Run not found")
 		return
@@ -123,6 +126,10 @@ func GetAIRunHandler(w http.ResponseWriter, r *http.Request) {
 // CancelAIRunHandler cancels a queued or running AI run.
 func CancelAIRunHandler(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if run, err := db.GetAIRun(id); err == nil && ai.Default.IsPrivate(run.Agent) {
+		WriteError(w, http.StatusNotFound, "Run not found")
+		return
+	}
 	ok, err := ai.Default.Cancel(id)
 	if err != nil {
 		verb.LogPrintf(verb.Normal, "Failed to cancel AI run: %v", err)

@@ -51,7 +51,7 @@
 
 ### 4. AI Gateway (`jman-api`, `internal/ai`)
 
-- Advisory agents defined in Go (`internal/ai/agents/`), run through `/api/ai/*` and `jman ai`. The first is `vuln-rank`, which ranks open vulnerability exposure groups. See `docs/ai-gateway.md`.
+- Advisory agents defined in Go (`internal/ai/agents/`), run through `/api/ai/*` and `jman ai`. The first is `vuln-rank`, which ranks open vulnerability exposure groups. The incident agents (`incident-severity`, `incident-report`, `incident-summary`) are private: only the incident's team runs and reads them, through the incident API. See `docs/ai-gateway.md`.
 - Only zero data retention (ZDR) features of the Claude API are used (`internal/ai/zdr.go`): no Files or Managed Agents APIs, server tools or Fable/Mythos models. The one exception is the Message Batches API, for agents whose requests hold no personal data (`Spec.Batchable`, checked by `internal/ai/pii.go`).
 
 ## Build & Configuration

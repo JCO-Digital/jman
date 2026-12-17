@@ -1476,6 +1476,26 @@ export interface MajorIncidentDetail extends MajorIncident {
 	/** Incidents get Slack channels (jman-api has the Slack tokens). */
 	slack_enabled: boolean;
 	slack_channel_url?: string;
+	/** The AI gateway runs agents: drafts can be asked for. */
+	ai_enabled: boolean;
+}
+
+/** The incident-severity agent's suggestion. */
+export interface AIIncidentSeverity {
+	severity: MajorIncidentSeverity;
+	rationale: string;
+	confidence: "low" | "medium" | "high";
+}
+
+/** The incident-report agent's draft. */
+export interface AIIncidentReportDraft extends MajorIncidentReport {
+	/** What the record doesn't establish: check before sending. */
+	gaps: string[];
+}
+
+/** The incident-summary agent's status summary. */
+export interface AIIncidentSummary {
+	summary: string;
 }
 
 /** A Slack workspace member, for Slack-only team members. */
