@@ -112,3 +112,14 @@ func TestNagLead(t *testing.T) {
 		t.Errorf("closed nag = %q", calls)
 	}
 }
+
+func TestNagMinutes(t *testing.T) {
+	old := config.Cfg
+	t.Cleanup(func() { config.Cfg = old })
+	config.Cfg.IncidentNagCriticalMinutes, config.Cfg.IncidentNagMajorMinutes, config.Cfg.IncidentNagWarningMinutes = 15, 30, 60
+	for sev, want := range map[string]int{"critical": 15, "major": 30, "warning": 60} {
+		if got := nagMinutes(sev); got != want {
+			t.Errorf("nagMinutes(%s) = %d, want %d", sev, got, want)
+		}
+	}
+}

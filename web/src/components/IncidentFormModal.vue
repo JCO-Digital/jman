@@ -18,6 +18,7 @@ import {
 	alertLabel,
 	fromLocalInput,
 	incidentRef,
+	SEVERITY_OPTIONS,
 	severityForAlert,
 	toLocalInput,
 } from "../utils/majorIncident";
@@ -54,7 +55,7 @@ const form = reactive({
 	impact: "",
 	severity: (alert
 		? severityForAlert(alert)
-		: "critical") as MajorIncidentSeverity,
+		: "major") as MajorIncidentSeverity,
 	lead: me,
 	members: [] as string[],
 	slack_members: [] as string[],
@@ -298,8 +299,13 @@ async function save() {
 									id="inc-severity"
 									v-model="form.severity"
 								>
-									<option value="critical">Critical</option>
-									<option value="warning">Warning</option>
+									<option
+										v-for="o in SEVERITY_OPTIONS"
+										:key="o.value"
+										:value="o.value"
+									>
+										{{ o.label }}
+									</option>
 								</select>
 								<button
 									v-if="aiEnabled"

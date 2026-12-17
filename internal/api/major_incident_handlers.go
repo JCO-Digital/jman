@@ -387,8 +387,11 @@ func CreateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 // team. A variable so tests can catch it.
 var announceMajorIncident = func(inc *models.MajorIncident, leadName string) {
 	icon := "⚠️"
-	if inc.Severity == models.MajorIncidentSeverityCritical {
+	switch inc.Severity {
+	case models.MajorIncidentSeverityCritical:
 		icon = "🚨"
+	case models.MajorIncidentSeverityMajor:
+		icon = "🟠"
 	}
 	msg := fmt.Sprintf("%s Incident *%s* opened · %s · lead: %s", icon, inc.Ref(), inc.Severity, leadName)
 	if base := strings.TrimSuffix(config.Cfg.WebURL, "/"); base != "" {

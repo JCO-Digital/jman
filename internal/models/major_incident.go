@@ -18,11 +18,18 @@ const (
 	MajorIncidentStatusClosed     = "closed"
 )
 
-// Major incident severities: the alert scale.
+// Major incident severities, lowest first: warning (limited reach, a
+// workaround, or not production), major (one important site down or badly
+// broken, or a key function partly broken) and critical (many sites, or a
+// key function down for clients). See docs/incidents.md.
 const (
 	MajorIncidentSeverityWarning  = "warning"
+	MajorIncidentSeverityMajor    = "major"
 	MajorIncidentSeverityCritical = "critical"
 )
+
+// MajorIncidentSeverities lists the severities, lowest first.
+var MajorIncidentSeverities = []string{MajorIncidentSeverityWarning, MajorIncidentSeverityMajor, MajorIncidentSeverityCritical}
 
 // Timeline entry kinds.
 const (
@@ -43,7 +50,7 @@ const (
 
 // ValidMajorIncidentSeverity reports whether s is a severity.
 func ValidMajorIncidentSeverity(s string) bool {
-	return s == MajorIncidentSeverityWarning || s == MajorIncidentSeverityCritical
+	return slices.Contains(MajorIncidentSeverities, s)
 }
 
 // MajorIncidentReport is the report filled in at close. Its timeline is

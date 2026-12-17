@@ -18,6 +18,7 @@ import type {
 	MajorIncidentDetail,
 	MajorIncidentEvent,
 	MajorIncidentReport,
+	MajorIncidentSeverity,
 } from "../../types";
 import {
 	alertLabel,
@@ -26,6 +27,8 @@ import {
 	fromLocalInput,
 	incidentRef,
 	openDurationMs,
+	SEVERITY_OPTIONS,
+	severityClass,
 	toLocalInput,
 } from "../../utils/majorIncident";
 
@@ -351,7 +354,7 @@ const openFor = computed(() =>
 			<template v-if="inc" #subtitle>
 				<span
 					class="status-badge badge-sm"
-					:class="inc.severity === 'critical' ? 'error' : 'warning'"
+					:class="severityClass(inc.severity)"
 				>
 					{{ inc.severity }}
 				</span>
@@ -692,12 +695,17 @@ const openFor = computed(() =>
 									update({
 										severity: (
 											$event.target as HTMLSelectElement
-										).value as 'warning' | 'critical',
+										).value as MajorIncidentSeverity,
 									})
 								"
 							>
-								<option value="critical">Critical</option>
-								<option value="warning">Warning</option>
+								<option
+									v-for="o in SEVERITY_OPTIONS"
+									:key="o.value"
+									:value="o.value"
+								>
+									{{ o.label }}
+								</option>
 							</select>
 							<span v-else>{{ inc.severity }}</span>
 						</dd>

@@ -33,7 +33,19 @@ database. The existing ones are renamed **alerts** in the UI only; the
   Inviting the team is optional. The channel is private, matching the
   visibility above.
 - **The channel is archived on close** and unarchived on reopen.
-- **Severity is the alert scale:** `warning` or `critical`.
+- **Three severities** (decided 2026-12-17), lowest first:
+  - `warning`: limited reach: degraded or partly broken with a
+    workaround, one non-critical feature, a non-production site, a risk
+    not yet harmful, or already contained.
+  - `major`: one important site down or badly broken, or a key function
+    partly broken. Needs work now, but isn't all hands.
+  - `critical`: many sites, or a key function such as checkout, login or
+    data, down for clients now. The team drops everything.
+
+  Alerts keep their own scale (`warning`/`critical`). Escalating sets the
+  form's severity from the alert: a site down is `major`, a critical
+  security finding `major`, a critical Alertmanager alert `critical`
+  (it may be a whole server), anything else `warning`.
 - **Incidents never page PagerDuty automatically**, whatever their
   severity. They are opened by people who are already responding; PagerDuty
   stays with alerts, and an alert escalated to an incident keeps its own
@@ -59,8 +71,8 @@ database. The existing ones are renamed **alerts** in the UI only; the
 - **The lead is nagged when nothing happens.** After X minutes without
   activity jman sends the lead a direct message in Slack, or with no
   `slack_id` an @mention in the incident channel. X is a setting per
-  severity: 15 minutes for critical, 60 for warning. Any timeline entry from
-  jman or any message in the channel is activity.
+  severity: 15 minutes for critical, 30 for major, 60 for warning. Any
+  timeline entry from jman or any message in the channel is activity.
 - **Monitoring nags once a day.** While the status is `monitoring`, the nag
   comes at the lead's `slack_reminder_time` (the task reminder setting in
   Account settings, default 10:00), and only when there has been no activity
@@ -84,7 +96,7 @@ All in `api.db`.
 | --- | --- |
 | `id` | Integer; shown as `INC-<id>` |
 | `title`, `description`, `impact` | Text |
-| `severity` | `warning` or `critical` |
+| `severity` | `warning`, `major` or `critical` |
 | `status` | `open`, `monitoring` or `closed` |
 | `lead` | jman username |
 | `slack_channel_id` | Empty until the channel is created |
@@ -218,7 +230,7 @@ out), in the server's time zone. They suggest and draft; people review
 before anything is used.
 
 - `incident-severity` (effort low): a ✨ Suggest button next to severity
-  in the start form suggests warning or critical from the title,
+  in the start form suggests warning, major or critical from the title,
   description, impact and escalated alerts, with a reason. One click
   applies it.
 - `incident-report` (effort high): ✨ Draft with AI in the report form
@@ -302,8 +314,8 @@ print-styled report (`/incidents/<id>/report`).
    Slack app's new scopes and the app-level token.
 3. **Nag loop (built):** `internal/incidentslack/nag.go`, checked every
    minute. The intervals are the jman-api settings
-   `incidentNagCriticalMinutes` (default 15) and `incidentNagWarningMinutes`
-   (default 60); 0 turns the nag off for open incidents of that severity.
+   `incidentNagCriticalMinutes` (default 15), `incidentNagMajorMinutes`
+   (default 30) and `incidentNagWarningMinutes` (default 60); 0 turns the nag off for open incidents of that severity.
    The once-a-day nag in `monitoring` follows the lead's reminder time in
    the server's time zone, as task reminders do. Each nag is a `nag` entry
    on the timeline. It runs with the Slack channels, so it needs

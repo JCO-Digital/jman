@@ -147,3 +147,15 @@ func TestMajorIncidentAI(t *testing.T) {
 		t.Errorf("detail lacks ai_enabled: %s", rr.Body)
 	}
 }
+
+func TestMajorIncidentSeverityMajor(t *testing.T) {
+	mux := majorIncidentAIServer(t)
+	rr := callAs(t, mux, "alice", "POST", "/api/major-incidents", map[string]any{"title": "Shop down", "severity": "major"})
+	if rr.Code != http.StatusCreated || !strings.Contains(rr.Body.String(), `"severity":"major"`) {
+		t.Fatalf("create major = %d %s", rr.Code, rr.Body)
+	}
+	rr = callAs(t, mux, "carol", "POST", "/api/major-incidents/severity-suggestion", map[string]any{"title": "Client shop down"})
+	if !strings.Contains(rr.Body.String(), `"severity":"major"`) {
+		t.Errorf("suggestion = %s", rr.Body)
+	}
+}

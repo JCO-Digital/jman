@@ -63,3 +63,16 @@ func TestMajorIncidentPeriodsAndDuration(t *testing.T) {
 		t.Errorf("duration = %s, want 3h", got)
 	}
 }
+
+func TestValidMajorIncidentSeverity(t *testing.T) {
+	for _, s := range []string{"warning", "major", "critical"} {
+		if !ValidMajorIncidentSeverity(s) {
+			t.Errorf("%s refused", s)
+		}
+	}
+	for _, s := range []string{"", "high", "Major"} {
+		if ValidMajorIncidentSeverity(s) {
+			t.Errorf("%q accepted", s)
+		}
+	}
+}

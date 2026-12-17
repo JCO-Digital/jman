@@ -28,8 +28,11 @@ const defaultReminderTime = "10:00"
 
 // nagMinutes is the configured interval for a severity; 0 is off.
 func nagMinutes(severity string) int {
-	if severity == models.MajorIncidentSeverityCritical {
+	switch severity {
+	case models.MajorIncidentSeverityCritical:
 		return config.Cfg.IncidentNagCriticalMinutes
+	case models.MajorIncidentSeverityMajor:
+		return config.Cfg.IncidentNagMajorMinutes
 	}
 	return config.Cfg.IncidentNagWarningMinutes
 }

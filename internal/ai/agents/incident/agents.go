@@ -83,15 +83,15 @@ const maxFormText = 20000
 func (a *Severity) Spec() ai.Spec {
 	return ai.Spec{
 		Name:        SeverityName,
-		Version:     "1",
-		Description: "Suggests warning or critical for an incident being started, from its title, description, impact and escalated alerts.",
+		Version:     "2",
+		Description: "Suggests warning, major or critical for an incident being started, from its title, description, impact and escalated alerts.",
 		Effort:      "low",
 		System:      severityPrompt,
 		InputSchema: json.RawMessage(`{"type":"object","required":["title"],"properties":{` +
 			`"title":{"type":"string"},"description":{"type":"string"},"impact":{"type":"string"},` +
 			`"alert_ids":{"type":"array","items":{"type":"integer"}}},"additionalProperties":false}`),
 		OutputSchema: object([]string{"severity", "rationale", "confidence"}, map[string]any{
-			"severity":   map[string]any{"type": "string", "enum": []string{models.MajorIncidentSeverityWarning, models.MajorIncidentSeverityCritical}},
+			"severity":   map[string]any{"type": "string", "enum": models.MajorIncidentSeverities},
 			"rationale":  str("One or two short sentences citing what decided it."),
 			"confidence": confidence,
 		}),
@@ -168,16 +168,22 @@ func (a *Severity) Finalize(ctx context.Context, p ai.Prompt, answer json.RawMes
 	return json.Marshal(got)
 }
 
-// FakeAnswer implements ai.Faker: critical when the text or an alert says
-// a site is down, for local development.
+// FakeAnswer implements ai.Faker for local development: critical when the
+// text speaks of all sites or a server, major when a site is down,
+// otherwise warning.
 func (a *Severity) FakeAnswer(ctx context.Context, p ai.Prompt) (json.RawMessage, error) {
 	out := models.AIIncidentSeverity{Severity: models.MajorIncidentSeverityWarning, Confidence: "low",
 		Rationale: "Fake suggestion (aiFake): nothing says a site is down."}
 	text := strings.ToLower(p.Text)
-	for _, w := range []string{" down", "alhaalla", "ei toimi", "outage", "hacked"} {
-		if strings.Contains(text, w) {
-			out.Severity = models.MajorIncidentSeverityCritical
-			out.Rationale = fmt.Sprintf("Fake suggestion (aiFake): the text mentions %q.", strings.TrimSpace(w))
+	for _, rule := range []struct{ severity, word string }{
+		{models.MajorIncidentSeverityCritical, "all sites"}, {models.MajorIncidentSeverityCritical, "kaikki"},
+		{models.MajorIncidentSeverityCritical, "server"}, {models.MajorIncidentSeverityCritical, "hacked"},
+		{models.MajorIncidentSeverityMajor, " down"}, {models.MajorIncidentSeverityMajor, "alhaalla"},
+		{models.MajorIncidentSeverityMajor, "ei toimi"},
+	} {
+		if strings.Contains(text, rule.word) {
+			out.Severity = rule.severity
+			out.Rationale = fmt.Sprintf("Fake suggestion (aiFake): the text mentions %q.", strings.TrimSpace(rule.word))
 			break
 		}
 	}

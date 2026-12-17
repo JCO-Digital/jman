@@ -83,7 +83,7 @@ func TestAgents(t *testing.T) {
 	if err != nil || !strings.Contains(p.Text, "Title: Shop down") || !strings.Contains(p.Text, "Escalated monitoring alerts") {
 		t.Errorf("severity prompt = %q, %v", p.Text, err)
 	}
-	if _, err := sev.Finalize(ctx, p, json.RawMessage(`{"severity":"major","rationale":"x","confidence":"low"}`)); err == nil {
+	if _, err := sev.Finalize(ctx, p, json.RawMessage(`{"severity":"high","rationale":"x","confidence":"low"}`)); err == nil {
 		t.Error("unknown severity accepted")
 	}
 

@@ -15,6 +15,7 @@ import {
 	formatDurationMs,
 	incidentRef,
 	openDurationMs,
+	severityClass,
 } from "../../utils/majorIncident";
 
 // The incidents the user's on the team of (all of them for admins).
@@ -138,11 +139,7 @@ const rows = computed(() =>
 						<td>
 							<span
 								class="status-badge badge-sm"
-								:class="
-									inc.severity === 'critical'
-										? 'error'
-										: 'warning'
-								"
+								:class="severityClass(inc.severity)"
 							>
 								{{ inc.severity }}
 							</span>

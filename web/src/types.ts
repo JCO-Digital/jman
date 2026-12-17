@@ -1395,7 +1395,9 @@ export interface IncidentsResponse {
 // ---------------------------------------------------------------------------
 
 export type MajorIncidentStatus = "open" | "monitoring" | "closed";
-export type MajorIncidentSeverity = "warning" | "critical";
+/** Lowest first: limited reach; one important site or function; many
+ * sites or a key function down for clients. */
+export type MajorIncidentSeverity = "warning" | "major" | "critical";
 
 export interface MajorIncidentReport {
 	summary: string;
