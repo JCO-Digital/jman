@@ -179,7 +179,7 @@ export const useDesktopNotifyStore = defineStore("desktopNotify", () => {
 	function test() {
 		show(
 			"jman notifications are on",
-			"This is how finished jobs and incidents will show up.",
+			"This is how finished jobs and alerts will show up.",
 			"jman-test",
 			() => {},
 		);
@@ -301,7 +301,7 @@ export const useDesktopNotifyStore = defineStore("desktopNotify", () => {
 				);
 			} else if (i.type === "security") {
 				show(
-					`Security incident: ${i.domain}`,
+					`Security alert: ${i.domain}`,
 					i.escalation ||
 						(i.severity
 							? `Severity: ${i.severity}`
@@ -324,7 +324,7 @@ export const useDesktopNotifyStore = defineStore("desktopNotify", () => {
 		const rest = mine.length - shown.length;
 		if (rest > 0) {
 			show(
-				`${plural(rest, "more incident")}`,
+				`${plural(rest, "more alert")}`,
 				listSites(mine.slice(shown.length).map((i) => i.domain)),
 				`incidents:${mine[shown.length]!.id}`,
 				() => void go({ name: "monitoring" }),

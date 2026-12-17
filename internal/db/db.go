@@ -1345,8 +1345,69 @@ func initAPISchema() error {
 				// active incident.
 				"alert_name": "TEXT NOT NULL DEFAULT ''",
 				"alert_key":  "TEXT NOT NULL DEFAULT ''",
-				"created_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
-				"updated_at": "DATETIME DEFAULT CURRENT_TIMESTAMP",
+				// The major incident the alert was escalated to, 0 when
+				// it wasn't.
+				"major_incident_id": "INTEGER NOT NULL DEFAULT 0",
+				"created_at":        "DATETIME DEFAULT CURRENT_TIMESTAMP",
+				"updated_at":        "DATETIME DEFAULT CURRENT_TIMESTAMP",
+			},
+		},
+		{
+			// Incidents opened by people and worked in jman (the UI's
+			// "incidents"; the incidents table holds the UI's alerts).
+			// See docs/incidents.md.
+			Name: "major_incidents",
+			Columns: map[string]string{
+				"id":          "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"title":       "TEXT NOT NULL",
+				"description": "TEXT NOT NULL DEFAULT ''",
+				"impact":      "TEXT NOT NULL DEFAULT ''",
+				// warning or critical.
+				"severity": "TEXT NOT NULL",
+				// open, monitoring or closed.
+				"status":           "TEXT NOT NULL DEFAULT 'open'",
+				"lead":             "TEXT NOT NULL",
+				"slack_channel_id": "TEXT NOT NULL DEFAULT ''",
+				// The report, filled in at close.
+				"report_summary":    "TEXT NOT NULL DEFAULT ''",
+				"report_impact":     "TEXT NOT NULL DEFAULT ''",
+				"report_timeline":   "TEXT NOT NULL DEFAULT ''",
+				"report_root_cause": "TEXT NOT NULL DEFAULT ''",
+				"report_resolution": "TEXT NOT NULL DEFAULT ''",
+				"report_follow_ups": "TEXT NOT NULL DEFAULT ''",
+				"created_by":        "TEXT NOT NULL",
+				"created_at":        "DATETIME NOT NULL",
+				"updated_at":        "DATETIME NOT NULL",
+			},
+		},
+		{
+			// A major incident's team: jman users (username) and Slack-only
+			// members (slack_user_id only).
+			Name: "major_incident_members",
+			Columns: map[string]string{
+				"id":            "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"incident_id":   "INTEGER NOT NULL REFERENCES major_incidents(id) ON DELETE CASCADE",
+				"username":      "TEXT NOT NULL DEFAULT ''",
+				"slack_user_id": "TEXT NOT NULL DEFAULT ''",
+				"name":          "TEXT NOT NULL DEFAULT ''",
+			},
+		},
+		{
+			// A major incident's timeline. occurred_at is when it happened
+			// (editable for opened, closed and update), recorded_at when
+			// jman stored it.
+			Name: "major_incident_events",
+			Columns: map[string]string{
+				"id":          "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"incident_id": "INTEGER NOT NULL REFERENCES major_incidents(id) ON DELETE CASCADE",
+				"kind":        "TEXT NOT NULL",
+				"occurred_at": "DATETIME NOT NULL",
+				"recorded_at": "DATETIME NOT NULL",
+				"author":      "TEXT NOT NULL DEFAULT ''",
+				"text":        "TEXT NOT NULL DEFAULT ''",
+				// The Slack message's ts for slack_message entries.
+				"slack_ts": "TEXT NOT NULL DEFAULT ''",
+				"data":     "TEXT NOT NULL DEFAULT '{}'",
 			},
 		},
 		{
@@ -1656,6 +1717,36 @@ func initAPISchema() error {
 		return fmt.Errorf("failed to create incidents alert_key index: %w", err)
 	}
 	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_incidents_check_id ON incidents(check_id);")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_incidents_major_incident_id ON incidents(major_incident_id) WHERE major_incident_id != 0;")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_major_incidents_status ON major_incidents(status);")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_major_incident_members_user ON major_incident_members(incident_id, username) WHERE username != '';")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_major_incident_members_slack ON major_incident_members(incident_id, slack_user_id) WHERE username = '' AND slack_user_id != '';")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_major_incident_members_username ON major_incident_members(username);")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_major_incident_events_incident ON major_incident_events(incident_id, occurred_at);")
+	if err != nil {
+		return err
+	}
+	// Finds a Slack message's entry for its edits and deletions, and keeps
+	// a message from being stored twice when channel history is read again.
+	_, err = apiDB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_major_incident_events_slack_ts ON major_incident_events(incident_id, slack_ts) WHERE slack_ts != '';")
 	if err != nil {
 		return err
 	}

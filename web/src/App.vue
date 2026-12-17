@@ -5,6 +5,7 @@ import { useDataStore } from "./stores/data";
 import { useAuthStore } from "./stores/auth";
 import { useSettingsStore } from "./stores/settings";
 import { useIncidentStore } from "./stores/incidents";
+import { useMajorIncidentStore } from "./stores/majorIncidents";
 import { useDesktopNotifyStore } from "./stores/desktopNotify";
 import { useVulnStore } from "./stores/vulns";
 import { useUserStore } from "./stores/user";
@@ -30,6 +31,7 @@ const notificationStore = useNotificationStore();
 authStore.initialize();
 
 const incidentStore = useIncidentStore();
+const majorIncidentStore = useMajorIncidentStore();
 const desktopNotify = useDesktopNotifyStore();
 const vulnStore = useVulnStore();
 
@@ -40,6 +42,7 @@ const vulnStore = useVulnStore();
 const badgePoller = createPoller(
 	() => {
 		incidentStore.fetchActiveCount();
+		majorIncidentStore.fetchActiveCount();
 		vulnStore.fetchSummary();
 	},
 	() => settingsStore.monitorRefreshInterval * 1000,
@@ -61,6 +64,7 @@ const startIntervals = () => {
 
 	// Initial active incidents and overdue vulnerabilities fetch
 	incidentStore.fetchActiveCount();
+	majorIncidentStore.fetchActiveCount();
 	vulnStore.fetchSummary();
 
 	badgePoller.start();

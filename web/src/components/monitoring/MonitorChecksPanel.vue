@@ -265,7 +265,7 @@ async function remove(c: MonitorCheck) {
 		? `Clean up the orphaned check ${checkLabel(c)}?`
 		: `Delete the check ${checkLabel(c)}?`;
 	if (
-		!(await confirm(`${what} Its history and incidents are deleted too.`, {
+		!(await confirm(`${what} Its history and alerts are deleted too.`, {
 			confirmLabel: "Delete",
 			danger: true,
 		}))
@@ -481,7 +481,7 @@ async function remove(c: MonitorCheck) {
 									:disabled="busyId === row.check.id"
 									:title="
 										row.state === 'orphaned'
-											? 'Delete this check, its history and incidents'
+											? 'Delete this check, its history and alerts'
 											: 'Delete this check'
 									"
 									@click="remove(row.check)"

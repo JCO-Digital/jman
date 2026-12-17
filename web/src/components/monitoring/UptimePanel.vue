@@ -14,6 +14,7 @@ import Pagination from "../Pagination.vue";
 import { useListState } from "../../composables/useListState";
 import SectionBar from "./SectionBar.vue";
 import EmptyState from "./EmptyState.vue";
+import AlertEscalation from "./AlertEscalation.vue";
 import MonitorChecksPanel from "./MonitorChecksPanel.vue";
 import MonitorRulesPanel from "./MonitorRulesPanel.vue";
 import type { Section } from "./sections";
@@ -43,7 +44,7 @@ const section = useRouteSection(sectionKeys, "incidents");
 const sections = computed<Section<SectionKey>[]>(() => [
 	{
 		key: "incidents",
-		label: "Incidents",
+		label: "Alerts",
 		count:
 			(incidentStore.activeByType.uptime ?? 0) +
 			(incidentStore.activeByType.alert ?? 0),
@@ -177,9 +178,7 @@ async function handleAcknowledge(incident: Incident) {
 		);
 	} catch (err: unknown) {
 		const message =
-			err instanceof Error
-				? err.message
-				: "Failed to acknowledge incident";
+			err instanceof Error ? err.message : "Failed to acknowledge alert";
 		toastStore.addToast(message, "error");
 	}
 }
@@ -188,9 +187,9 @@ async function handleClose(incident: Incident) {
 	if (
 		!(await confirm(
 			incident.type === "alert"
-				? `Close the incident for ${incident.alert_name} on ${incident.domain}? If the alert is still firing, it will re-alert.`
-				: `Close the incident for ${incident.domain}? If the site is still down, it will re-alert.`,
-			{ confirmLabel: "Close incident" },
+				? `Close the alert for ${incident.alert_name} on ${incident.domain}? If it is still firing, it will re-alert.`
+				: `Close the alert for ${incident.domain}? If the site is still down, it will re-alert.`,
+			{ confirmLabel: "Close alert" },
 		))
 	) {
 		return;
@@ -198,20 +197,17 @@ async function handleClose(incident: Incident) {
 	try {
 		await incidentStore.closeIncident(incident.id);
 		reloadActiveAfterRemoval();
-		toastStore.addToast(
-			`Closed incident for ${incident.domain}`,
-			"success",
-		);
+		toastStore.addToast(`Closed alert for ${incident.domain}`, "success");
 	} catch (err: unknown) {
 		const message =
-			err instanceof Error ? err.message : "Failed to close incident";
+			err instanceof Error ? err.message : "Failed to close alert";
 		toastStore.addToast(message, "error");
 	}
 }
 
 function openPauseModal(incident: Incident) {
 	selectedIncident.value = incident;
-	pauseReason.value = `Site down: ${incident.error_message || "Paused from incident"}`;
+	pauseReason.value = `Site down: ${incident.error_message || "Paused from alert"}`;
 	showPauseModal.value = true;
 }
 
@@ -231,7 +227,7 @@ async function submitPause() {
 		);
 		reloadActiveAfterRemoval();
 		toastStore.addToast(
-			`Paused monitoring for ${selectedIncident.value.domain} and resolved incident`,
+			`Paused monitoring for ${selectedIncident.value.domain} and resolved the alert`,
 			"success",
 		);
 		closePauseModal();
@@ -260,7 +256,7 @@ const canEdit = computed(() => authStore.canEdit);
 				icon="✅"
 				title="All systems operational"
 			>
-				No open downtime incidents.
+				No open alerts.
 				<template v-if="monitorStore.checksFetched">
 					Watching {{ runningChecks }} check{{
 						runningChecks === 1 ? "" : "s"
@@ -377,10 +373,14 @@ const canEdit = computed(() => authStore.canEdit);
 							</td>
 							<td class="text-right actions-cell">
 								<div class="actions-group">
+									<AlertEscalation
+										:alert="inc"
+										@escalated="loadActiveIncidents"
+									/>
 									<button
 										v-if="inc.status === 'open'"
 										class="btn btn-sm btn-primary"
-										title="Acknowledge incident and cancel PagerDuty page"
+										title="Acknowledge the alert and cancel the PagerDuty page"
 										@click="handleAcknowledge(inc)"
 									>
 										<AppIcon name="check" size="14" />
@@ -396,7 +396,7 @@ const canEdit = computed(() => authStore.canEdit);
 									</button>
 									<button
 										class="btn btn-sm btn-outline"
-										title="Close incident"
+										title="Close the alert"
 										@click="handleClose(inc)"
 									>
 										Close
@@ -431,7 +431,7 @@ const canEdit = computed(() => authStore.canEdit);
 				<LoadingSpinner />
 			</div>
 			<p v-else-if="historyIncidents.length === 0" class="sub-text empty">
-				No incident history recorded.
+				No alert history recorded.
 			</p>
 			<div v-else class="table-container">
 				<table class="data-table">

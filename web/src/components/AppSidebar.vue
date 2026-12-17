@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import { useIncidentStore } from "../stores/incidents";
 import { useVulnStore } from "../stores/vulns";
+import { useMajorIncidentStore } from "../stores/majorIncidents";
 import { useSidebar } from "../composables/useSidebar";
 import { navGroups, settingsNavItem, type NavItem } from "../navigation";
 import AppIcon from "./AppIcon.vue";
@@ -11,21 +12,23 @@ import packageInfo from "../../package.json";
 const route = useRoute();
 const incidentStore = useIncidentStore();
 const vulnStore = useVulnStore();
+const majorIncidentStore = useMajorIncidentStore();
 const { collapsed, mobileOpen, toggleCollapsed, closeMobile } = useSidebar();
 
 const version = packageInfo.version;
 
-/** Open incidents plus unmuted overdue vulnerability exposures. */
+/** Active alerts plus unmuted overdue vulnerability exposures. */
 const monitoringCount = computed(
 	() => incidentStore.activeCount + (vulnStore.summary?.overdue ?? 0),
 );
 
 const isActive = (item: NavItem) => route.meta.nav === item.key;
 
-const badge = (item: NavItem) =>
-	item.monitoringBadge && monitoringCount.value > 0
-		? monitoringCount.value
-		: 0;
+const badge = (item: NavItem) => {
+	if (item.monitoringBadge) return monitoringCount.value;
+	if (item.incidentBadge) return majorIncidentStore.activeCount;
+	return 0;
+};
 
 // The rail shows only icons, so the label (and count) is the tooltip.
 const tooltip = (item: NavItem) => {

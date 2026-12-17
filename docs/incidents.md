@@ -5,7 +5,8 @@ that creates a channel and invites people. jman takes this over: an incident
 is opened by a person, worked in jman and its own Slack channel, and closed
 with a report.
 
-Not built yet. This document is the plan; update it as phases land.
+Phase 1 (incidents in jman) is built; Slack channels, the nag and the AI
+agents are not yet. This document is the plan; update it as phases land.
 
 ## Terms
 
@@ -100,7 +101,7 @@ setting, when set); a Slack-only member has only `slack_user_id` and the
 | Column | Notes |
 | --- | --- |
 | `id`, `incident_id` | |
-| `kind` | `opened`, `closed`, `update`, `slack_message`, `status`, `severity`, `lead`, `member`, `alert_linked`, `nag`, `ai_draft` |
+| `kind` | `opened`, `closed`, `update`, `slack_message`, `status`, `severity`, `lead`, `member`, `details` (title, description or impact changed), `alert_linked`, `alert_unlinked`, `nag`, `ai_draft` |
 | `occurred_at` | When it happened; editable for `opened`, `closed` and `update` |
 | `recorded_at` | When jman stored it; never changes |
 | `author` | jman username, or the Slack user for `slack_message` |
@@ -211,18 +212,41 @@ Agents in `internal/ai/agents`, run through the gateway:
 | --- | --- |
 | See an incident and its report | Its team, admins |
 | Start an incident, escalate an alert | `edit` and higher |
-| Write updates, change status, link alerts | Its team, admins |
-| Change lead or team, close, reopen, edit markers | The lead, admins |
+| Write updates, change details, status and severity, link and unlink alerts | Its team, admins |
+| Edit an update | Its author, the lead, admins |
+| Change lead or team, close, reopen, edit markers, edit the report | The lead, admins |
 
 Changes to an incident are checked against its team on every request, not
-just in the UI.
+just in the UI. To anyone else an incident looks like it doesn't exist
+(404).
+
+## API
+
+Under `/api/major-incidents` (`internal/api/major_incident_handlers.go`):
+
+| Route | |
+| --- | --- |
+| `GET /` | The incidents the user sees; `filter` is `active` (default), `closed` or `all` |
+| `POST /` | Start one: title, description, impact, severity, lead, members, `alert_ids`, `opened_at` |
+| `GET /{id}` | The incident with its timeline, linked alerts and the user's `access` |
+| `PATCH /{id}` | Title, description, impact, severity, status (`open`/`monitoring`), lead, members |
+| `POST /{id}/events` | An update: text and an optional `occurred_at` |
+| `PATCH /{id}/events/{eventId}` | An update's text or time, a marker's time |
+| `POST /{id}/alerts`, `DELETE /{id}/alerts/{alertId}` | Link and unlink an alert |
+| `POST /{id}/close` | The report and an optional `closed_at` |
+| `POST /{id}/reopen` | An optional `opened_at` |
+| `PUT /{id}/report` | The report's sections |
+
+Escalating fills the form's start time from the alert's `down_since`. The
+web UI has the list (`/incidents`), the incident (`/incidents/<id>`) and the
+print-styled report (`/incidents/<id>/report`).
 
 ## Phases
 
 0. **Before this (done):** heartbeat checks with the heartbeat off, for
    alert sources that have no heartbeat, and alerts on paused checks
    ignored. Separate change.
-1. **Incidents in jman:** the tables, the API, start and escalate, the
+1. **Incidents in jman (built):** the tables, the API, start and escalate, the
    timeline, close and reopen, the report page with PDF via print,
    announcements in `slackMonitorChannel`. Usable on its own.
 2. **Slack channel:** Socket Mode, channel create, invite and archive,

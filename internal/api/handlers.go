@@ -133,6 +133,20 @@ func RegisterHandlers(mux *http.ServeMux, version string, usersCfg config.UsersC
 	mux.Handle("POST /api/incidents/{id}/close", basic(CloseIncidentHandler))
 	mux.Handle("POST /api/incidents/{id}/pause", edit(PauseIncidentCheckHandler))
 
+	// --- Major incidents (the UI's incidents; docs/incidents.md) ---
+	// Each handler checks the user against the incident's team.
+	mux.Handle("GET /api/major-incidents", basic(ListMajorIncidentsHandler))
+	mux.Handle("POST /api/major-incidents", edit(CreateMajorIncidentHandler(&usersCfg)))
+	mux.Handle("GET /api/major-incidents/{id}", basic(GetMajorIncidentHandler))
+	mux.Handle("PATCH /api/major-incidents/{id}", basic(UpdateMajorIncidentHandler(&usersCfg)))
+	mux.Handle("POST /api/major-incidents/{id}/events", basic(AddMajorIncidentUpdateHandler))
+	mux.Handle("PATCH /api/major-incidents/{id}/events/{eventId}", basic(EditMajorIncidentEventHandler))
+	mux.Handle("POST /api/major-incidents/{id}/alerts", basic(LinkMajorIncidentAlertHandler))
+	mux.Handle("DELETE /api/major-incidents/{id}/alerts/{alertId}", basic(UnlinkMajorIncidentAlertHandler))
+	mux.Handle("POST /api/major-incidents/{id}/close", basic(CloseMajorIncidentHandler))
+	mux.Handle("POST /api/major-incidents/{id}/reopen", basic(ReopenMajorIncidentHandler))
+	mux.Handle("PUT /api/major-incidents/{id}/report", basic(UpdateMajorIncidentReportHandler))
+
 	// --- AI gateway (advisory agents; see docs/ai-gateway.md) ---
 	mux.Handle("GET /api/ai/status", basic(AIStatusHandler))
 	mux.Handle("GET /api/ai/agents", basic(ListAIAgentsHandler))

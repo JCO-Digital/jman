@@ -38,7 +38,8 @@
 
 ### 2. Monitoring & Vulnerability Tracking
 
-- `jman-api` checks site availability, manages incidents, and sends Slack/PagerDuty alerts.
+- `jman-api` checks site availability, manages alerts (the `incidents` table, "alerts" in the UI), and sends Slack/PagerDuty alerts.
+- Incidents (`major_incidents` in code and database) are opened by people, often by escalating alerts, and worked in jman by their team: timeline, open periods, close with a report printed to PDF. Only the team and admins see one (`docs/incidents.md`).
 - `jman vuln` scans cached plugin data against vulnerability databases.
 - Supports CVSS threshold filtering and Slack reporting.
 
