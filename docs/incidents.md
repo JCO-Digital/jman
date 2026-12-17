@@ -5,8 +5,8 @@ that creates a channel and invites people. jman takes this over: an incident
 is opened by a person, worked in jman and its own Slack channel, and closed
 with a report.
 
-Phases 1 (incidents in jman), 2 (Slack channels) and 3 (the nag) are
-built; the AI agents are not yet. This document is the plan; update it as phases land.
+All four phases are built: incidents in jman, Slack channels, the nag
+and the AI agents. This document is the plan; update it as phases land.
 
 ## Terms
 
@@ -33,7 +33,19 @@ database. The existing ones are renamed **alerts** in the UI only; the
   Inviting the team is optional. The channel is private, matching the
   visibility above.
 - **The channel is archived on close** and unarchived on reopen.
-- **Severity is the alert scale:** `warning` or `critical`.
+- **Three severities** (decided 2026-12-17), lowest first:
+  - `warning`: limited reach: degraded or partly broken with a
+    workaround, one non-critical feature, a non-production site, a risk
+    not yet harmful, or already contained.
+  - `major`: one important site down or badly broken, or a key function
+    partly broken. Needs work now, but isn't all hands.
+  - `critical`: many sites, or a key function such as checkout, login or
+    data, down for clients now. The team drops everything.
+
+  Alerts keep their own scale (`warning`/`critical`). Escalating sets the
+  form's severity from the alert: a site down is `major`, a critical
+  security finding `major`, a critical Alertmanager alert `critical`
+  (it may be a whole server), anything else `warning`.
 - **Incidents never page PagerDuty automatically**, whatever their
   severity. They are opened by people who are already responding; PagerDuty
   stays with alerts, and an alert escalated to an incident keeps its own
@@ -59,8 +71,8 @@ database. The existing ones are renamed **alerts** in the UI only; the
 - **The lead is nagged when nothing happens.** After X minutes without
   activity jman sends the lead a direct message in Slack, or with no
   `slack_id` an @mention in the incident channel. X is a setting per
-  severity: 15 minutes for critical, 60 for warning. Any timeline entry from
-  jman or any message in the channel is activity.
+  severity: 15 minutes for critical, 30 for major, 60 for warning. Any
+  timeline entry from jman or any message in the channel is activity.
 - **Monitoring nags once a day.** While the status is `monitoring`, the nag
   comes at the lead's `slack_reminder_time` (the task reminder setting in
   Account settings, default 10:00), and only when there has been no activity
@@ -84,7 +96,7 @@ All in `api.db`.
 | --- | --- |
 | `id` | Integer; shown as `INC-<id>` |
 | `title`, `description`, `impact` | Text |
-| `severity` | `warning` or `critical` |
+| `severity` | `warning`, `major` or `critical` |
 | `status` | `open`, `monitoring` or `closed` |
 | `lead` | jman username |
 | `slack_channel_id` | Empty until the channel is created |
@@ -114,7 +126,7 @@ finds a message for its edits and deletions and keeps it from being stored
 twice when history is fetched again.
 
 The last activity, which the nag counts from, is the newest `recorded_at`
-of a person's entry (not `nag`, not `ai_draft`).
+of a person's entry (not `nag`).
 
 ### Alerts
 
@@ -211,15 +223,33 @@ needs the bot to create channels and read their messages.
 
 ## AI
 
-Agents in `internal/ai/agents`, run through the gateway:
+Agents in `internal/ai/agents/incident`, run through the gateway
+(`docs/ai-gateway.md`) on the incident's record: its details, team, open
+periods, linked alerts and timeline (nags and deleted Slack messages left
+out), in the server's time zone. They suggest and draft; people review
+before anything is used.
 
-- `incident-severity`: suggests severity from the form's title, description
-  and impact (replaces today's classification in the Slack workflow).
-- `incident-report`: drafts the report sections from the timeline at close,
-  including the report's own timeline: cleaned up and written for customers
-  and partners, without the channel's chatter and internal detail.
-- `incident-summary`: a status summary on request, posted to the channel as
-  an `ai_draft` entry.
+- `incident-severity` (effort low): a ✨ Suggest button next to severity
+  in the start form suggests warning, major or critical from the title,
+  description, impact and escalated alerts, with a reason. One click
+  applies it.
+- `incident-report` (effort high): ✨ Draft with AI in the report form
+  (lead, admins) drafts the six sections for customers and partners:
+  without team members' names, chatter, internal hostnames or anything not
+  established, which goes to a "check before sending" list instead. It
+  fills the empty sections, and asks before replacing written ones.
+- `incident-summary` (effort medium): ✨ Status summary on the timeline
+  (the team) drafts a short summary for the channel. The person edits it
+  and posts it; it becomes an `ai_draft` entry by them (activity for the
+  nag) and is posted to the Slack channel.
+
+The record holds names and Slack messages, so these agents are
+**private** (`Spec.Private`) and never batched: they run only through the
+incident routes below, which check the team, and the general AI endpoints
+refuse to start them, leave their runs out of lists and answer 404 for
+them. The prompts are `severity.md`, `report.md` and `summary.md` beside
+the agents; the severity definitions in `severity.md` are the team's to
+tune. With `aiFake` (local development) they give canned answers.
 
 ## Access
 
@@ -252,6 +282,14 @@ Under `/api/major-incidents` (`internal/api/major_incident_handlers.go`):
 | `POST /{id}/reopen` | An optional `opened_at` |
 | `PUT /{id}/report` | The report's sections |
 | `POST /{id}/slack-channel` | Create the Slack channel when opening the incident didn't |
+| `POST /severity-suggestion` | `incident-severity` on title, description, impact, `alert_ids` (edit level) |
+| `POST /{id}/report-draft` | `incident-report` (lead, admins) |
+| `POST /{id}/summary-draft` | `incident-summary` (the team) |
+| `POST /{id}/summary` | Post a reviewed summary: `text`, `run_id` |
+| `GET /ai-runs/{runId}` | An incident agent's run: the incident's team, the requester of a severity suggestion, admins |
+
+The AI routes wait up to 60 seconds and answer 200 with the finished run,
+or 202 with the run still going, which the UI then polls.
 
 `GET /api/slack/users` lists the Slack workspace's people for Slack-only
 team members. `POST /` and `PATCH /{id}` take them as `slack_members`
@@ -276,14 +314,15 @@ print-styled report (`/incidents/<id>/report`).
    Slack app's new scopes and the app-level token.
 3. **Nag loop (built):** `internal/incidentslack/nag.go`, checked every
    minute. The intervals are the jman-api settings
-   `incidentNagCriticalMinutes` (default 15) and `incidentNagWarningMinutes`
-   (default 60); 0 turns the nag off for open incidents of that severity.
+   `incidentNagCriticalMinutes` (default 15), `incidentNagMajorMinutes`
+   (default 30) and `incidentNagWarningMinutes` (default 60); 0 turns the nag off for open incidents of that severity.
    The once-a-day nag in `monitoring` follows the lead's reminder time in
    the server's time zone, as task reminders do. Each nag is a `nag` entry
    on the timeline. It runs with the Slack channels, so it needs
    `slackAppToken` too; without a Slack ID or a channel there is nowhere to
    nag the lead, and nothing is recorded.
-4. **AI agents.**
+4. **AI agents (built):** severity suggestion, report draft and status
+   summary, private to the incident's team.
 
 ## Open questions
 

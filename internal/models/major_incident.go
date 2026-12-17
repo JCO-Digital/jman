@@ -18,11 +18,18 @@ const (
 	MajorIncidentStatusClosed     = "closed"
 )
 
-// Major incident severities: the alert scale.
+// Major incident severities, lowest first: warning (limited reach, a
+// workaround, or not production), major (one important site down or badly
+// broken, or a key function partly broken) and critical (many sites, or a
+// key function down for clients). See docs/incidents.md.
 const (
 	MajorIncidentSeverityWarning  = "warning"
+	MajorIncidentSeverityMajor    = "major"
 	MajorIncidentSeverityCritical = "critical"
 )
+
+// MajorIncidentSeverities lists the severities, lowest first.
+var MajorIncidentSeverities = []string{MajorIncidentSeverityWarning, MajorIncidentSeverityMajor, MajorIncidentSeverityCritical}
 
 // Timeline entry kinds.
 const (
@@ -43,7 +50,7 @@ const (
 
 // ValidMajorIncidentSeverity reports whether s is a severity.
 func ValidMajorIncidentSeverity(s string) bool {
-	return s == MajorIncidentSeverityWarning || s == MajorIncidentSeverityCritical
+	return slices.Contains(MajorIncidentSeverities, s)
 }
 
 // MajorIncidentReport is the report filled in at close. Its timeline is
@@ -203,4 +210,24 @@ func MajorIncidentOpenDuration(periods []MajorIncidentPeriod, now time.Time) tim
 		}
 	}
 	return total
+}
+
+// AIIncidentSeverity is the incident-severity agent's suggestion.
+type AIIncidentSeverity struct {
+	Severity   string `json:"severity"`
+	Rationale  string `json:"rationale"`
+	Confidence string `json:"confidence"`
+}
+
+// AIIncidentReportDraft is the incident-report agent's draft of the
+// report, with what the writer should check before sending it.
+type AIIncidentReportDraft struct {
+	MajorIncidentReport
+	// Gaps are what the record doesn't establish, e.g. the root cause.
+	Gaps []string `json:"gaps"`
+}
+
+// AIIncidentSummary is the incident-summary agent's status summary.
+type AIIncidentSummary struct {
+	Summary string `json:"summary"`
 }

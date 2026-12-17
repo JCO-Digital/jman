@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/JCO-Digital/jman/internal/ai"
 	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/incidentslack"
@@ -244,6 +245,8 @@ type majorIncidentDetail struct {
 	// opens this one's.
 	SlackEnabled    bool   `json:"slack_enabled"`
 	SlackChannelURL string `json:"slack_channel_url,omitempty"`
+	// AIEnabled says the AI gateway runs agents, for the drafts.
+	AIEnabled bool `json:"ai_enabled"`
 }
 
 func writeMajorIncidentDetail(w http.ResponseWriter, status int, inc *models.MajorIncident, access majorIncidentAccess) {
@@ -257,7 +260,7 @@ func writeMajorIncidentDetail(w http.ResponseWriter, status int, inc *models.Maj
 		writeMajorIncidentError(w, "alerts", err)
 		return
 	}
-	detail := majorIncidentDetail{MajorIncident: inc, Events: events, Alerts: alerts, Access: access, SlackEnabled: incidentslack.Enabled()}
+	detail := majorIncidentDetail{MajorIncident: inc, Events: events, Alerts: alerts, Access: access, SlackEnabled: incidentslack.Enabled(), AIEnabled: ai.Default.Enabled()}
 	if base := incidentslack.TeamURL(); base != "" && inc.SlackChannelID != "" {
 		detail.SlackChannelURL = strings.TrimSuffix(base, "/") + "/archives/" + inc.SlackChannelID
 	}
@@ -384,8 +387,11 @@ func CreateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 // team. A variable so tests can catch it.
 var announceMajorIncident = func(inc *models.MajorIncident, leadName string) {
 	icon := "⚠️"
-	if inc.Severity == models.MajorIncidentSeverityCritical {
+	switch inc.Severity {
+	case models.MajorIncidentSeverityCritical:
 		icon = "🚨"
+	case models.MajorIncidentSeverityMajor:
+		icon = "🟠"
 	}
 	msg := fmt.Sprintf("%s Incident *%s* opened · %s · lead: %s", icon, inc.Ref(), inc.Severity, leadName)
 	if base := strings.TrimSuffix(config.Cfg.WebURL, "/"); base != "" {

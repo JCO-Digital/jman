@@ -675,16 +675,16 @@ func NewestSlackTS(incidentID int64) (string, error) {
 }
 
 // MajorIncidentActivity returns when the incident last had activity (the
-// newest entry stored that isn't a nag or an AI draft: an update, a
-// change, a Slack message) and when its lead was last nagged (zero if
-// never).
+// newest entry stored that isn't a nag: an update, a change, a Slack
+// message, a status summary someone posted) and when its lead was last
+// nagged (zero if never).
 func MajorIncidentActivity(incidentID int64) (lastActivity, lastNag time.Time, err error) {
 	db := GetAPIDB()
 	if db == nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("database not initialized")
 	}
 	err = db.QueryRow(`SELECT recorded_at FROM major_incident_events
-		WHERE incident_id = ? AND kind NOT IN ('nag', 'ai_draft')
+		WHERE incident_id = ? AND kind != 'nag'
 		ORDER BY recorded_at DESC LIMIT 1`, incidentID).Scan(&lastActivity)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return time.Time{}, time.Time{}, err

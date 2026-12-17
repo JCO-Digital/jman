@@ -1,4 +1,9 @@
-import type { Incident, MajorIncident, MajorIncidentPeriod } from "../types";
+import type {
+	Incident,
+	MajorIncident,
+	MajorIncidentPeriod,
+	MajorIncidentSeverity,
+} from "../types";
 
 // Helpers for incidents (major incidents in the API) and the alerts they
 // escalate.
@@ -66,7 +71,26 @@ export function alertLabel(alert: Incident): string {
 }
 
 /** The incident severity an alert suggests. */
-export function severityForAlert(alert: Incident): "warning" | "critical" {
-	if (alert.type === "uptime") return "critical";
-	return alert.severity === "critical" ? "critical" : "warning";
+export function severityForAlert(alert: Incident): MajorIncidentSeverity {
+	// One site down is major; critical is for wider outages.
+	if (alert.type === "uptime") return "major";
+	if (alert.severity !== "critical") return "warning";
+	// A critical security finding is on one site; a critical
+	// Alertmanager alert may be a whole server.
+	return alert.type === "security" ? "major" : "critical";
 }
+
+/** The status-badge class for a severity: red, amber, blue. */
+export function severityClass(severity: MajorIncidentSeverity): string {
+	return { critical: "error", major: "warning", warning: "info" }[severity];
+}
+
+/** The severities, highest first, for selects. */
+export const SEVERITY_OPTIONS: {
+	value: MajorIncidentSeverity;
+	label: string;
+}[] = [
+	{ value: "critical", label: "Critical" },
+	{ value: "major", label: "Major" },
+	{ value: "warning", label: "Warning" },
+];

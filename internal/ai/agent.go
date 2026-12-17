@@ -84,6 +84,12 @@ type Spec struct {
 	// are sent through the regular API anyway. Agents with tools can't be
 	// batched.
 	Batchable bool
+	// Private marks an agent whose runs hold data only some users may see
+	// (an incident's timeline). Its runs are started and read only through
+	// the API of the data they are about, which checks access: the general
+	// AI run endpoints refuse to start them, leave them out of lists and
+	// answer 404 for them.
+	Private bool
 }
 
 // Agent is one kind of AI task.

@@ -1,6 +1,10 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
 import type {
+	AIIncidentReportDraft,
+	AIIncidentSeverity,
+	AIIncidentSummary,
+	AIRun,
 	MajorIncident,
 	MajorIncidentDetail,
 	MajorIncidentEvent,
@@ -45,6 +49,26 @@ async function send<T>(
 	});
 	if (!res.ok) await handleErrorResponse(res);
 	return res.json();
+}
+
+const FINISHED = ["succeeded", "failed", "refused", "canceled"];
+
+/** Waits for an incident AI run started by start, polling it, and returns
+ * its output. Throws when it doesn't succeed. */
+async function aiOutput<T>(start: Promise<AIRun<T>>): Promise<T> {
+	let run = await start;
+	const deadline = Date.now() + 10 * 60 * 1000;
+	while (!FINISHED.includes(run.status)) {
+		if (Date.now() > deadline)
+			throw new Error("The AI is taking long; try again later.");
+		await new Promise((r) => setTimeout(r, 3000));
+		run = await send<AIRun<T>>("GET", `/ai-runs/${run.id}`);
+	}
+	if (run.status === "refused")
+		throw new Error("The AI declined to answer this one.");
+	if (run.status !== "succeeded" || !run.output)
+		throw new Error(run.error || `The AI run ${run.status}.`);
+	return run.output;
 }
 
 export const useMajorIncidentStore = defineStore("majorIncidents", () => {
@@ -158,6 +182,52 @@ export const useMajorIncidentStore = defineStore("majorIncidents", () => {
 		return send<MajorIncidentDetail>("PUT", `/${id}/report`, report);
 	}
 
+	/** The incident-severity agent's suggestion for the start form. */
+	function suggestSeverity(input: {
+		title: string;
+		description?: string;
+		impact?: string;
+		alert_ids?: number[];
+	}) {
+		return aiOutput(
+			send<AIRun<AIIncidentSeverity>>(
+				"POST",
+				"/severity-suggestion",
+				input,
+			),
+		);
+	}
+
+	/** The incident-report agent's draft of the report. */
+	function draftReport(id: number) {
+		return aiOutput(
+			send<AIRun<AIIncidentReportDraft>>("POST", `/${id}/report-draft`),
+		);
+	}
+
+	/** The incident-summary agent's status summary, with its run, which
+	 * postSummary records. */
+	async function draftSummary(id: number) {
+		let runId = "";
+		const out = await aiOutput(
+			send<AIRun<AIIncidentSummary>>("POST", `/${id}/summary-draft`).then(
+				(run) => {
+					runId = run.id;
+					return run;
+				},
+			),
+		);
+		return { text: out.summary, runId };
+	}
+
+	/** Posts a reviewed status summary to the timeline and Slack. */
+	function postSummary(id: number, text: string, runId: string) {
+		return send<MajorIncidentEvent>("POST", `/${id}/summary`, {
+			text,
+			run_id: runId,
+		});
+	}
+
 	function createSlackChannel(id: number) {
 		return send<MajorIncidentDetail>("POST", `/${id}/slack-channel`);
 	}
@@ -191,6 +261,10 @@ export const useMajorIncidentStore = defineStore("majorIncidents", () => {
 		reopenIncident,
 		saveReport,
 		createSlackChannel,
+		suggestSeverity,
+		draftReport,
+		draftSummary,
+		postSummary,
 		slack,
 		fetchSlackUsers,
 	};

@@ -18,6 +18,7 @@ import type {
 	MajorIncidentDetail,
 	MajorIncidentEvent,
 	MajorIncidentReport,
+	MajorIncidentSeverity,
 } from "../../types";
 import {
 	alertLabel,
@@ -26,6 +27,8 @@ import {
 	fromLocalInput,
 	incidentRef,
 	openDurationMs,
+	SEVERITY_OPTIONS,
+	severityClass,
 	toLocalInput,
 } from "../../utils/majorIncident";
 
@@ -167,6 +170,45 @@ async function postUpdate() {
 	);
 	posting.value = false;
 	if (ok) Object.assign(newUpdate, { text: "", at: "" });
+}
+
+// --- Status summary (incident-summary agent) ----------------------------
+
+// The AI drafts a summary, the user edits it and posts it; it goes to the
+// timeline and the Slack channel by them.
+const summary = reactive({ open: false, drafting: false, text: "", runId: "" });
+const postingSummary = ref(false);
+async function draftSummary() {
+	if (!inc.value) return;
+	summary.open = true;
+	summary.drafting = true;
+	try {
+		const d = await store.draftSummary(inc.value.id);
+		summary.text = d.text;
+		summary.runId = d.runId;
+	} catch (e) {
+		toast.addToast(e instanceof Error ? e.message : String(e), "error");
+		if (!summary.text) summary.open = false;
+	} finally {
+		summary.drafting = false;
+	}
+}
+async function postSummary() {
+	if (!inc.value || !summary.text.trim()) return;
+	postingSummary.value = true;
+	const ok = await run(
+		() =>
+			store.postSummary(
+				inc.value!.id,
+				summary.text.trim(),
+				summary.runId,
+			),
+		inc.value.slack_channel_url
+			? "Summary posted to the timeline and Slack"
+			: "Summary added to the timeline",
+	);
+	postingSummary.value = false;
+	if (ok) Object.assign(summary, { open: false, text: "", runId: "" });
 }
 
 const editingEvent = ref<number | null>(null);
@@ -312,7 +354,7 @@ const openFor = computed(() =>
 			<template v-if="inc" #subtitle>
 				<span
 					class="status-badge badge-sm"
-					:class="inc.severity === 'critical' ? 'error' : 'warning'"
+					:class="severityClass(inc.severity)"
 				>
 					{{ inc.severity }}
 				</span>
@@ -406,7 +448,72 @@ const openFor = computed(() =>
 
 		<div v-if="inc" class="incident-layout">
 			<section class="card timeline-card">
-				<h2>Timeline</h2>
+				<div class="timeline-head">
+					<h2>Timeline</h2>
+					<button
+						v-if="
+							inc.access.write && inc.ai_enabled && !summary.open
+						"
+						class="btn btn-outline btn-sm"
+						title="Draft a status summary from the record with AI; you edit it before posting"
+						@click="draftSummary"
+					>
+						✨ Status summary
+					</button>
+				</div>
+
+				<div v-if="summary.open" class="summary-draft">
+					<p v-if="summary.drafting" class="sub-text">
+						Drafting a status summary…
+					</p>
+					<template v-else>
+						<label for="summary-text" class="sub-text text-xs">
+							Status summary drafted with AI: check and edit it
+							before posting
+						</label>
+						<textarea
+							id="summary-text"
+							v-model="summary.text"
+							rows="8"
+						></textarea>
+						<div class="form-actions">
+							<button
+								type="button"
+								class="btn btn-outline btn-sm"
+								@click="
+									Object.assign(summary, {
+										open: false,
+										text: '',
+										runId: '',
+									})
+								"
+							>
+								Discard
+							</button>
+							<button
+								type="button"
+								class="btn btn-outline btn-sm"
+								@click="draftSummary"
+							>
+								Draft again
+							</button>
+							<button
+								type="button"
+								class="btn btn-primary btn-sm"
+								:disabled="
+									postingSummary || !summary.text.trim()
+								"
+								@click="postSummary"
+							>
+								{{
+									inc.slack_channel_url
+										? "Post to timeline and Slack"
+										: "Add to timeline"
+								}}
+							</button>
+						</div>
+					</template>
+				</div>
 
 				<form
 					v-if="inc.access.write"
@@ -457,6 +564,11 @@ const openFor = computed(() =>
 								>
 								<span v-if="e.author" class="sub-text">
 									· {{ authorName(e) }}</span
+								>
+								<span
+									v-if="e.kind === 'ai_draft'"
+									class="sub-text"
+									>· status summary, drafted with AI</span
 								>
 								<span
 									v-if="e.kind === 'slack_message'"
@@ -583,12 +695,17 @@ const openFor = computed(() =>
 									update({
 										severity: (
 											$event.target as HTMLSelectElement
-										).value as 'warning' | 'critical',
+										).value as MajorIncidentSeverity,
 									})
 								"
 							>
-								<option value="critical">Critical</option>
-								<option value="warning">Warning</option>
+								<option
+									v-for="o in SEVERITY_OPTIONS"
+									:key="o.value"
+									:value="o.value"
+								>
+									{{ o.label }}
+								</option>
 							</select>
 							<span v-else>{{ inc.severity }}</span>
 						</dd>
@@ -788,6 +905,8 @@ const openFor = computed(() =>
 		<IncidentReportModal
 			v-if="inc && reportModal"
 			:report="inc.report"
+			:incident-id="inc.id"
+			:ai-enabled="inc.ai_enabled"
 			:closing="reportModal === 'close'"
 			:saving="reportSaving"
 			:error="reportError"
@@ -801,6 +920,31 @@ const openFor = computed(() =>
 </template>
 
 <style scoped>
+.timeline-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.summary-draft {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 16px;
+	padding: 12px;
+	border-radius: 6px;
+	background: var(--bg-hover);
+
+	textarea {
+		resize: vertical;
+	}
+
+	.form-actions {
+		margin: 0;
+	}
+}
+
 .incident-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) 360px;

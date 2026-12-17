@@ -298,7 +298,9 @@ func eventMessage(inc *models.MajorIncident, e models.MajorIncidentEvent) string
 	switch e.Kind {
 	case models.MajorIncidentEventUpdate:
 		return fmt.Sprintf("*%s:* %s", who, e.Text)
-	case models.MajorIncidentEventSlackMessage, models.MajorIncidentEventAIDraft, models.MajorIncidentEventNag:
+	case models.MajorIncidentEventAIDraft:
+		return fmt.Sprintf("📝 *Status summary* · drafted with AI, reviewed by %s\n%s", who, e.Text)
+	case models.MajorIncidentEventSlackMessage, models.MajorIncidentEventNag:
 		return ""
 	default:
 		return fmt.Sprintf("_%s · %s_", e.Text, who)

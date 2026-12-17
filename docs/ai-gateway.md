@@ -201,11 +201,14 @@ which uses the Claude API with that key. See README.md, "Local development".
 4. Set `Batchable` only when the requests never hold personal data. Keep
    `State` JSON, since a batched run stores it until its batch ends.
 5. Change `Version` whenever the prompt, schemas or tools change.
+6. Set `Private` when runs hold data only some users may see; start and
+   read them through that data's own API, which checks access (the
+   incident agents do).
 
 ## Later
 
 - Scoped service tokens for systems outside jman.
 - More agents, for example scan-finding triage (with tools over the scan
-  data), incident summaries, and plugin update risk from changelogs.
+  data) and plugin update risk from changelogs.
 - An eval set for `vuln-rank` (labelled exposure groups with expected
   priorities) to measure prompt changes before they ship.

@@ -5,13 +5,20 @@ import { useMajorIncidentStore } from "../stores/majorIncidents";
 import { useAuthStore } from "../stores/auth";
 import { useUserStore } from "../stores/user";
 import { useToastStore } from "../stores/toast";
+import { useAIStore } from "../stores/ai";
 import AppIcon from "./AppIcon.vue";
 import SlackMemberPicker from "./SlackMemberPicker.vue";
-import type { Incident, MajorIncident, MajorIncidentSeverity } from "../types";
+import type {
+	AIIncidentSeverity,
+	Incident,
+	MajorIncident,
+	MajorIncidentSeverity,
+} from "../types";
 import {
 	alertLabel,
 	fromLocalInput,
 	incidentRef,
+	SEVERITY_OPTIONS,
 	severityForAlert,
 	toLocalInput,
 } from "../utils/majorIncident";
@@ -34,6 +41,7 @@ const authStore = useAuthStore();
 const userStore = useUserStore();
 const toast = useToastStore();
 const router = useRouter();
+const aiStore = useAIStore();
 
 const mode = ref<"new" | "link">("new");
 const openIncidents = ref<MajorIncident[]>([]);
@@ -47,7 +55,7 @@ const form = reactive({
 	impact: "",
 	severity: (alert
 		? severityForAlert(alert)
-		: "critical") as MajorIncidentSeverity,
+		: "major") as MajorIncidentSeverity,
 	lead: me,
 	members: [] as string[],
 	slack_members: [] as string[],
@@ -65,6 +73,7 @@ onMounted(async () => {
 	nextTick(() => titleInput.value?.focus());
 	// Slack-only members and the invite need Slack channels.
 	store.fetchSlackUsers().catch(() => undefined);
+	aiStore.fetchStatus().catch(() => undefined);
 	if (alert) {
 		try {
 			openIncidents.value = await store.fetchActive();
@@ -82,6 +91,31 @@ const otherUsers = computed(() =>
 );
 
 const slackEnabled = computed(() => !!store.slack?.enabled);
+
+// --- Severity suggestion (incident-severity agent) -----------------------
+
+const aiEnabled = computed(() => !!aiStore.status?.enabled);
+const suggesting = ref(false);
+const suggestion = ref<AIIncidentSeverity | null>(null);
+const suggestionError = ref<string | null>(null);
+
+async function suggestSeverity() {
+	suggesting.value = true;
+	suggestion.value = null;
+	suggestionError.value = null;
+	try {
+		suggestion.value = await store.suggestSeverity({
+			title: form.title,
+			description: form.description,
+			impact: form.impact,
+			alert_ids: alert ? [alert.id] : [],
+		});
+	} catch (e) {
+		suggestionError.value = (e as Error).message;
+	} finally {
+		suggesting.value = false;
+	}
+}
 
 function toggleMember(username: string, on: boolean) {
 	form.members = on
@@ -230,13 +264,62 @@ async function save() {
 							placeholder="Who or what is affected?"
 						></textarea>
 					</div>
+					<div
+						v-if="suggestion || suggestionError"
+						class="severity-suggestion"
+						role="status"
+					>
+						<template v-if="suggestion">
+							<p>
+								AI suggests
+								<strong>{{ suggestion.severity }}</strong>
+								<span class="sub-text">
+									({{
+										suggestion.confidence
+									}}
+									confidence)</span
+								>: {{ suggestion.rationale }}
+							</p>
+							<button
+								v-if="suggestion.severity !== form.severity"
+								type="button"
+								class="btn btn-outline btn-sm"
+								@click="form.severity = suggestion.severity"
+							>
+								Use {{ suggestion.severity }}
+							</button>
+						</template>
+						<p v-else class="form-error">{{ suggestionError }}</p>
+					</div>
 					<div class="form-row">
 						<div class="form-group">
 							<label for="inc-severity">Severity</label>
-							<select id="inc-severity" v-model="form.severity">
-								<option value="critical">Critical</option>
-								<option value="warning">Warning</option>
-							</select>
+							<div class="severity-field">
+								<select
+									id="inc-severity"
+									v-model="form.severity"
+								>
+									<option
+										v-for="o in SEVERITY_OPTIONS"
+										:key="o.value"
+										:value="o.value"
+									>
+										{{ o.label }}
+									</option>
+								</select>
+								<button
+									v-if="aiEnabled"
+									type="button"
+									class="btn btn-outline btn-sm"
+									:disabled="suggesting || !form.title.trim()"
+									title="Ask AI for a severity from the title, description and impact"
+									@click="suggestSeverity"
+								>
+									{{
+										suggesting ? "Thinking…" : "✨ Suggest"
+									}}
+								</button>
+							</div>
 						</div>
 						<div class="form-group">
 							<label for="inc-lead">Lead</label>
@@ -360,5 +443,26 @@ async function save() {
 
 textarea {
 	resize: vertical;
+}
+
+.severity-field {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+}
+
+.severity-suggestion {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 12px;
+	padding: 8px 12px;
+	border-radius: 6px;
+	background: var(--bg-hover);
+
+	p {
+		margin: 0;
+	}
 }
 </style>
