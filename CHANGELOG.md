@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.63.0 (2026-12-18)
+
+#### Features
+
+- incidents: action items; announce in the security channel (4696377)
+
+#### Bug Fixes
+
+- incidents: keep the report form's draft when it closes (d92fe49)
+
 ## 7.62.0 (2026-12-18)
 
 #### Features
