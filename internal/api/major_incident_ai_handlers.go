@@ -26,7 +26,11 @@ var incidentAIWait = 60 * time.Second
 
 // isIncidentAgent reports whether name is one of the incident agents.
 func isIncidentAgent(name string) bool {
-	return name == incident.SeverityName || name == incident.ReportName || name == incident.SummaryName
+	switch name {
+	case incident.SeverityName, incident.ReportName, incident.SummaryName, incident.ActionsName:
+		return true
+	}
+	return false
 }
 
 // startIncidentAIRun queues a run, waits for it a while and answers with
@@ -98,6 +102,17 @@ func DraftMajorIncidentSummaryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	startIncidentAIRun(w, r, incident.SummaryName, map[string]int64{"incident_id": inc.ID}, claims.Username)
+}
+
+// DraftMajorIncidentActionsHandler handles POST
+// /api/major-incidents/{id}/actions-draft: the incident-actions agent's
+// suggestions, for the team, who add the ones they want.
+func DraftMajorIncidentActionsHandler(w http.ResponseWriter, r *http.Request) {
+	inc, _, claims := loadMajorIncident(w, r)
+	if inc == nil {
+		return
+	}
+	startIncidentAIRun(w, r, incident.ActionsName, map[string]int64{"incident_id": inc.ID}, claims.Username)
 }
 
 // GetMajorIncidentAIRunHandler handles GET

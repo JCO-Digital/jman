@@ -303,6 +303,15 @@ func eventMessage(inc *models.MajorIncident, e models.MajorIncidentEvent) string
 		return fmt.Sprintf("📝 *Status summary* · drafted with AI, reviewed by %s\n%s", who, e.Text)
 	case models.MajorIncidentEventSlackMessage, models.MajorIncidentEventNag:
 		return ""
+	case models.MajorIncidentEventAction:
+		msg := fmt.Sprintf("_%s · %s_", e.Text, who)
+		var d struct {
+			Mention string `json:"mention"`
+		}
+		if json.Unmarshal(e.Data, &d) == nil && d.Mention != "" {
+			msg += fmt.Sprintf(" <@%s>", d.Mention)
+		}
+		return msg
 	default:
 		return fmt.Sprintf("_%s · %s_", e.Text, who)
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -157,5 +158,95 @@ func TestMajorIncidentSeverityMajor(t *testing.T) {
 	rr = callAs(t, mux, "carol", "POST", "/api/major-incidents/severity-suggestion", map[string]any{"title": "Client shop down"})
 	if !strings.Contains(rr.Body.String(), `"severity":"major"`) {
 		t.Errorf("suggestion = %s", rr.Body)
+	}
+}
+
+func TestMajorIncidentActions(t *testing.T) {
+	mux := majorIncidentAIServer(t)
+	mux.HandleFunc("POST /api/major-incidents/{id}/actions", AddMajorIncidentActionHandler)
+	mux.HandleFunc("PATCH /api/major-incidents/{id}/actions/{actionId}", UpdateMajorIncidentActionHandler)
+	mux.HandleFunc("DELETE /api/major-incidents/{id}/actions/{actionId}", DeleteMajorIncidentActionHandler)
+	mux.HandleFunc("POST /api/major-incidents/{id}/actions-draft", DraftMajorIncidentActionsHandler)
+
+	rr := callAs(t, mux, "alice", "POST", "/api/major-incidents", map[string]any{"title": "Shop down", "severity": "major", "members": []string{"carol"}})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rr.Code, rr.Body)
+	}
+
+	// Adding: the team only, assignees from the team.
+	rr = callAs(t, mux, "carol", "POST", "/api/major-incidents/1/actions", map[string]any{"text": " Check backups\nfrom last night ", "assignee": "alice"})
+	var a models.MajorIncidentAction
+	json.Unmarshal(rr.Body.Bytes(), &a)
+	if rr.Code != http.StatusCreated || a.Text != "Check backups\nfrom last night" || a.Assignee != "alice" || a.CreatedBy != "carol" {
+		t.Fatalf("add = %d %s", rr.Code, rr.Body)
+	}
+	for _, tc := range []struct {
+		user string
+		body map[string]any
+		want int
+	}{
+		{"bob", map[string]any{"text": "x"}, http.StatusNotFound},
+		{"carol", map[string]any{"text": "  "}, http.StatusBadRequest},
+		{"carol", map[string]any{"text": "x", "assignee": "bob"}, http.StatusBadRequest},
+		{"carol", map[string]any{}, http.StatusBadRequest},
+	} {
+		if rr := callAs(t, mux, tc.user, "POST", "/api/major-incidents/1/actions", tc.body); rr.Code != tc.want {
+			t.Errorf("%s adds %v = %d, want %d", tc.user, tc.body, rr.Code, tc.want)
+		}
+	}
+
+	// Done and reassigned in one change: two timeline entries.
+	path := fmt.Sprintf("/api/major-incidents/1/actions/%d", a.ID)
+	rr = callAs(t, mux, "alice", "PATCH", path, map[string]any{"done": true, "assignee": "carol"})
+	json.Unmarshal(rr.Body.Bytes(), &a)
+	if rr.Code != http.StatusOK || !a.Done || a.DoneBy != "alice" || a.DoneAt == nil || a.Assignee != "carol" {
+		t.Fatalf("update = %d %s", rr.Code, rr.Body)
+	}
+	rr = callAs(t, mux, "alice", "PATCH", path, map[string]any{"done": false, "assignee": "", "text": "Check backups"})
+	a = models.MajorIncidentAction{}
+	json.Unmarshal(rr.Body.Bytes(), &a)
+	if a.Done || a.DoneAt != nil || a.Assignee != "" || a.Text != "Check backups" {
+		t.Errorf("reopen = %+v", a)
+	}
+	if rr := callAs(t, mux, "bob", "PATCH", path, map[string]any{"done": true}); rr.Code != http.StatusNotFound {
+		t.Errorf("bob updates = %d", rr.Code)
+	}
+	if rr := callAs(t, mux, "alice", "PATCH", "/api/major-incidents/1/actions/999", map[string]any{"done": true}); rr.Code != http.StatusNotFound {
+		t.Errorf("unknown item = %d", rr.Code)
+	}
+
+	// Suggestions, then removing.
+	rr = callAs(t, mux, "carol", "POST", "/api/major-incidents/1/actions-draft", nil)
+	if run := decodeRun(t, rr.Body.Bytes()); run.Status != models.AIRunSucceeded || !strings.Contains(string(run.Output), "Check the error logs") {
+		t.Errorf("suggestions = %s", rr.Body)
+	}
+	if rr := callAs(t, mux, "carol", "DELETE", path, nil); rr.Code != http.StatusNoContent {
+		t.Errorf("delete = %d", rr.Code)
+	}
+
+	var texts []string
+	events, _ := db.GetMajorIncidentEvents(1)
+	for _, e := range events {
+		if e.Kind == models.MajorIncidentEventAction {
+			texts = append(texts, e.Author+": "+e.Text)
+			if !strings.Contains(string(e.Data), fmt.Sprintf(`"action_id":%d`, a.ID)) {
+				t.Errorf("entry data = %s", e.Data)
+			}
+		}
+	}
+	want := []string{
+		"carol: Action item added: Check backups … (for Alice)",
+		"alice: Action item assigned to Carol: Check backups …",
+		"alice: Action item done: Check backups …",
+		"alice: Action item unassigned from Carol: Check backups",
+		"alice: Action item reopened: Check backups",
+		"carol: Action item removed: Check backups",
+	}
+	if strings.Join(texts, "\n") != strings.Join(want, "\n") {
+		t.Errorf("entries:\n%s\nwant:\n%s", strings.Join(texts, "\n"), strings.Join(want, "\n"))
+	}
+	rr = callAs(t, mux, "alice", "GET", "/api/major-incidents/1", nil)
+	if !strings.Contains(rr.Body.String(), `"actions":[]`) {
+		t.Errorf("detail actions: %s", rr.Body)
 	}
 }

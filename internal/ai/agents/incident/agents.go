@@ -18,6 +18,7 @@ const (
 	SeverityName = "incident-severity"
 	ReportName   = "incident-report"
 	SummaryName  = "incident-summary"
+	ActionsName  = "incident-actions"
 )
 
 var (
@@ -27,6 +28,8 @@ var (
 	reportPrompt string
 	//go:embed summary.md
 	summaryPrompt string
+	//go:embed actions.md
+	actionsPrompt string
 )
 
 // All returns the incident agents reading jman-api's data.
@@ -35,6 +38,7 @@ func All() []ai.Agent {
 		&Severity{alerts: alertsByID},
 		&Report{load: dbSource, now: time.Now},
 		&Summary{load: dbSource, now: time.Now},
+		&Actions{load: dbSource, now: time.Now},
 	}
 }
 
@@ -202,7 +206,7 @@ type Report struct {
 func (a *Report) Spec() ai.Spec {
 	return ai.Spec{
 		Name:        ReportName,
-		Version:     "1",
+		Version:     "2",
 		Description: "Drafts an incident's report for clients and partners from its record, with what the writer should check.",
 		Effort:      "high",
 		System:      reportPrompt,
@@ -229,12 +233,12 @@ func (a *Report) ValidateInput(raw json.RawMessage) (json.RawMessage, error) {
 
 // Prompt implements ai.Agent.
 func (a *Report) Prompt(ctx context.Context, raw json.RawMessage) (ai.Prompt, error) {
-	inc, events, alerts, err := a.load(IncidentID(raw))
+	d, err := a.load(IncidentID(raw))
 	if err != nil {
 		return ai.Prompt{}, err
 	}
 	return ai.Prompt{
-		Text:  wrap(record(inc, events, alerts, a.now(), true)) + "\n\nDraft the incident report.",
+		Text:  wrap(record(d, a.now(), true)) + "\n\nDraft the incident report.",
 		State: raw,
 	}, nil
 }
@@ -262,10 +266,11 @@ func (a *Report) Finalize(ctx context.Context, p ai.Prompt, answer json.RawMessa
 // FakeAnswer implements ai.Faker from the incident's own fields, for local
 // development.
 func (a *Report) FakeAnswer(ctx context.Context, p ai.Prompt) (json.RawMessage, error) {
-	inc, events, _, err := a.load(IncidentID(p.State))
+	d, err := a.load(IncidentID(p.State))
 	if err != nil {
 		return nil, err
 	}
+	inc, events := d.inc, d.events
 	var timeline []string
 	for _, e := range events {
 		if e.IsMarker() {
@@ -305,7 +310,7 @@ type Summary struct {
 func (a *Summary) Spec() ai.Spec {
 	return ai.Spec{
 		Name:         SummaryName,
-		Version:      "1",
+		Version:      "2",
 		Description:  "Writes a short status summary of an incident from its record, for the team to post in its Slack channel.",
 		Effort:       "medium",
 		System:       summaryPrompt,
@@ -324,12 +329,12 @@ func (a *Summary) ValidateInput(raw json.RawMessage) (json.RawMessage, error) {
 
 // Prompt implements ai.Agent.
 func (a *Summary) Prompt(ctx context.Context, raw json.RawMessage) (ai.Prompt, error) {
-	inc, events, alerts, err := a.load(IncidentID(raw))
+	d, err := a.load(IncidentID(raw))
 	if err != nil {
 		return ai.Prompt{}, err
 	}
 	return ai.Prompt{
-		Text:  wrap(record(inc, events, alerts, a.now(), false)) + "\n\nWrite the status summary.",
+		Text:  wrap(record(d, a.now(), false)) + "\n\nWrite the status summary.",
 		State: raw,
 	}, nil
 }
@@ -349,10 +354,11 @@ func (a *Summary) Finalize(ctx context.Context, p ai.Prompt, answer json.RawMess
 
 // FakeAnswer implements ai.Faker, for local development.
 func (a *Summary) FakeAnswer(ctx context.Context, p ai.Prompt) (json.RawMessage, error) {
-	inc, events, _, err := a.load(IncidentID(p.State))
+	d, err := a.load(IncidentID(p.State))
 	if err != nil {
 		return nil, err
 	}
+	inc, events := d.inc, d.events
 	last := "nothing yet"
 	for i := len(events) - 1; i >= 0; i-- {
 		if k := events[i].Kind; k == models.MajorIncidentEventUpdate || k == models.MajorIncidentEventSlackMessage {
@@ -362,4 +368,138 @@ func (a *Summary) FakeAnswer(ctx context.Context, p ai.Prompt) (json.RawMessage,
 	}
 	return json.Marshal(models.AIIncidentSummary{Summary: fmt.Sprintf(
 		"*Fake summary (aiFake)*\n%s is %s (%s). Latest: %s", inc.Ref(), inc.Status, inc.Severity, last)})
+}
+
+// --- incident-actions ----------------------------------------------------
+
+// Actions suggests action items that aren't on the incident's list yet.
+type Actions struct {
+	load source
+	now  func() time.Time
+}
+
+// maxSuggestedActions bounds the suggestions of one run.
+const maxSuggestedActions = 10
+
+// Spec implements ai.Agent.
+func (a *Actions) Spec() ai.Spec {
+	return ai.Spec{
+		Name:        ActionsName,
+		Version:     "1",
+		Description: "Suggests action items for an incident from its record, with who on the team they would go to.",
+		Effort:      "medium",
+		System:      actionsPrompt,
+		InputSchema: incidentInputSchema,
+		OutputSchema: object([]string{"actions"}, map[string]any{
+			"actions": map[string]any{"type": "array", "items": object([]string{"text", "assignee", "reason"}, map[string]any{
+				"text":     str("What to do, as a short imperative sentence; more lines only when needed."),
+				"assignee": str("The team member's name exactly as in the team list, or an empty string."),
+				"reason":   str("One short sentence: why, from the record."),
+			})},
+		}),
+		MaxTokens: 16000,
+		Timeout:   3 * time.Minute,
+		Private:   true,
+	}
+}
+
+// ValidateInput implements ai.Agent.
+func (a *Actions) ValidateInput(raw json.RawMessage) (json.RawMessage, error) {
+	return validateIncidentInput(raw)
+}
+
+// actionsState keeps the team, to turn the suggested names into members.
+type actionsState struct {
+	IncidentID int64                        `json:"incident_id"`
+	Members    []models.MajorIncidentMember `json:"members"`
+	Existing   []string                     `json:"existing"`
+}
+
+// Prompt implements ai.Agent.
+func (a *Actions) Prompt(ctx context.Context, raw json.RawMessage) (ai.Prompt, error) {
+	d, err := a.load(IncidentID(raw))
+	if err != nil {
+		return ai.Prompt{}, err
+	}
+	st := actionsState{IncidentID: d.inc.ID, Members: d.inc.Members}
+	for _, act := range d.actions {
+		st.Existing = append(st.Existing, act.Text)
+	}
+	state, err := json.Marshal(st)
+	if err != nil {
+		return ai.Prompt{}, err
+	}
+	return ai.Prompt{
+		Text:  wrap(record(d, a.now(), false)) + "\n\nSuggest action items that aren't on the list yet.",
+		State: state,
+	}, nil
+}
+
+// Finalize implements ai.Agent: it trims the suggestions, drops empty ones,
+// ones already on the list and repeats, and turns the assignee names into
+// team members (none when the name isn't on the team).
+func (a *Actions) Finalize(ctx context.Context, p ai.Prompt, answer json.RawMessage) (json.RawMessage, error) {
+	var st actionsState
+	if err := json.Unmarshal(p.State, &st); err != nil {
+		return nil, err
+	}
+	var got struct {
+		Actions []struct {
+			Text, Assignee, Reason string
+		} `json:"actions"`
+	}
+	if err := json.Unmarshal(answer, &got); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, t := range st.Existing {
+		seen[normalize(t)] = true
+	}
+	out := models.AIIncidentActions{Actions: []models.AIIncidentAction{}}
+	for _, s := range got.Actions {
+		text := strings.TrimSpace(s.Text)
+		if text == "" || seen[normalize(text)] || len(out.Actions) == maxSuggestedActions {
+			continue
+		}
+		seen[normalize(text)] = true
+		act := models.AIIncidentAction{Text: text, Reason: strings.TrimSpace(s.Reason)}
+		for _, m := range st.Members {
+			if name := strings.TrimSpace(s.Assignee); name != "" && strings.EqualFold(m.Name, name) {
+				act.AssigneeName = m.Name
+				if m.Username != "" {
+					act.Assignee = m.Username
+				} else {
+					act.AssigneeSlackUserID = m.SlackUserID
+				}
+				break
+			}
+		}
+		out.Actions = append(out.Actions, act)
+	}
+	return json.Marshal(out)
+}
+
+func normalize(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// FakeAnswer implements ai.Faker, for local development.
+func (a *Actions) FakeAnswer(ctx context.Context, p ai.Prompt) (json.RawMessage, error) {
+	var st actionsState
+	if err := json.Unmarshal(p.State, &st); err != nil {
+		return nil, err
+	}
+	lead := ""
+	if len(st.Members) > 0 {
+		lead = st.Members[0].Name
+	}
+	type item struct {
+		Text     string `json:"text"`
+		Assignee string `json:"assignee"`
+		Reason   string `json:"reason"`
+	}
+	return json.Marshal(map[string][]item{"actions": {
+		{"Check the error logs for the first failure", lead, "Fake suggestion (aiFake)."},
+		{"Tell the client when service is back", "", "Fake suggestion (aiFake)."},
+	}})
 }

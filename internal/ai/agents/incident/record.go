@@ -19,24 +19,37 @@ import (
 	"github.com/JCO-Digital/jman/internal/models"
 )
 
-// source reads an incident with its timeline and linked alerts; replaced
-// in tests.
-type source func(id int64) (*models.MajorIncident, []models.MajorIncidentEvent, []models.Incident, error)
+// incidentData is an incident with its timeline, linked alerts and action
+// items.
+type incidentData struct {
+	inc     *models.MajorIncident
+	events  []models.MajorIncidentEvent
+	alerts  []models.Incident
+	actions []models.MajorIncidentAction
+}
 
-func dbSource(id int64) (*models.MajorIncident, []models.MajorIncidentEvent, []models.Incident, error) {
+// source reads an incident's data; replaced in tests.
+type source func(id int64) (*incidentData, error)
+
+func dbSource(id int64) (*incidentData, error) {
 	inc, err := db.GetMajorIncident(id)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	events, err := db.GetMajorIncidentEvents(id)
-	if err != nil {
-		return nil, nil, nil, err
+	if inc == nil {
+		return nil, fmt.Errorf("incident %d not found", id)
 	}
-	alerts, err := db.GetMajorIncidentAlerts(id)
-	if err != nil {
-		return nil, nil, nil, err
+	d := &incidentData{inc: inc}
+	if d.events, err = db.GetMajorIncidentEvents(id); err != nil {
+		return nil, err
 	}
-	return inc, events, alerts, nil
+	if d.alerts, err = db.GetMajorIncidentAlerts(id); err != nil {
+		return nil, err
+	}
+	if d.actions, err = db.GetMajorIncidentActions(id); err != nil {
+		return nil, err
+	}
+	return d, nil
 }
 
 // incidentInput is the input of the agents that work on one incident.
@@ -133,7 +146,8 @@ func oneLine(s string, max int) string {
 // record writes what the model gets about an incident: its details, team,
 // open periods, linked alerts and timeline, oldest first. Nags are left
 // out; the text of every entry is kept whole.
-func record(inc *models.MajorIncident, events []models.MajorIncidentEvent, alerts []models.Incident, now time.Time, withReport bool) string {
+func record(d *incidentData, now time.Time, withReport bool) string {
+	inc, events, alerts := d.inc, d.events, d.alerts
 	names := map[string]string{}
 	for _, m := range inc.Members {
 		if m.Username != "" {
@@ -185,6 +199,21 @@ func record(inc *models.MajorIncident, events []models.MajorIncidentEvent, alert
 		b.WriteString("\nLinked monitoring alerts:\n")
 		for _, a := range alerts {
 			fmt.Fprintf(&b, "- %s\n", alertText(a))
+		}
+	}
+
+	if len(d.actions) > 0 {
+		b.WriteString("\nAction items:\n")
+		for _, a := range d.actions {
+			box := "[ ]"
+			if a.Done {
+				box = "[x]"
+			}
+			line := box + " " + strings.ReplaceAll(strings.TrimSpace(a.Text), "\n", "\n    ")
+			if m := inc.AssigneeMember(&a); m != nil {
+				line += " (assigned to " + m.Name + ")"
+			}
+			fmt.Fprintf(&b, "%s\n", line)
 		}
 	}
 

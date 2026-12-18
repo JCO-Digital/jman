@@ -1450,7 +1450,8 @@ export type MajorIncidentEventKind =
 	| "alert_linked"
 	| "alert_unlinked"
 	| "nag"
-	| "ai_draft";
+	| "ai_draft"
+	| "action";
 
 export interface MajorIncidentEvent {
 	id: number;
@@ -1480,6 +1481,35 @@ export interface MajorIncidentDetail extends MajorIncident {
 	slack_channel_url?: string;
 	/** The AI gateway runs agents: drafts can be asked for. */
 	ai_enabled: boolean;
+	/** Action items, oldest first. */
+	actions: MajorIncidentAction[];
+}
+
+/** An incident's action item. The assignee is a team member: a jman user
+ * (assignee) or a Slack-only member (assignee_slack_user_id). */
+export interface MajorIncidentAction {
+	id: number;
+	incident_id: number;
+	text: string;
+	assignee?: string;
+	assignee_slack_user_id?: string;
+	done: boolean;
+	done_by?: string;
+	done_at?: string;
+	created_by: string;
+	created_at: string;
+	updated_at: string;
+}
+
+/** The incident-actions agent's suggestions. */
+export interface AIIncidentActions {
+	actions: {
+		text: string;
+		assignee?: string;
+		assignee_slack_user_id?: string;
+		assignee_name?: string;
+		reason: string;
+	}[];
 }
 
 /** The incident-severity agent's suggestion. */

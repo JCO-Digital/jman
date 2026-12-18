@@ -1,11 +1,13 @@
 import { ref } from "vue";
 import { defineStore } from "pinia";
 import type {
+	AIIncidentActions,
 	AIIncidentReportDraft,
 	AIIncidentSeverity,
 	AIIncidentSummary,
 	AIRun,
 	MajorIncident,
+	MajorIncidentAction,
 	MajorIncidentDetail,
 	MajorIncidentEvent,
 	MajorIncidentReport,
@@ -228,6 +230,45 @@ export const useMajorIncidentStore = defineStore("majorIncidents", () => {
 		});
 	}
 
+	/** A change to an action item; the assignee is a username or, for a
+	 * Slack-only member, a Slack user ID; both empty unassigns it. */
+	interface ActionChanges {
+		text?: string;
+		done?: boolean;
+		assignee?: string;
+		assignee_slack_user_id?: string;
+	}
+
+	function addAction(id: number, changes: ActionChanges & { text: string }) {
+		return send<MajorIncidentAction>("POST", `/${id}/actions`, changes);
+	}
+
+	function updateAction(
+		id: number,
+		actionId: number,
+		changes: ActionChanges,
+	) {
+		return send<MajorIncidentAction>(
+			"PATCH",
+			`/${id}/actions/${actionId}`,
+			changes,
+		);
+	}
+
+	async function deleteAction(id: number, actionId: number) {
+		const res = await apiFetch(`${URL}/${id}/actions/${actionId}`, {
+			method: "DELETE",
+		});
+		if (!res.ok) await handleErrorResponse(res);
+	}
+
+	/** The incident-actions agent's suggestions. */
+	function suggestActions(id: number) {
+		return aiOutput(
+			send<AIRun<AIIncidentActions>>("POST", `/${id}/actions-draft`),
+		);
+	}
+
 	function createSlackChannel(id: number) {
 		return send<MajorIncidentDetail>("POST", `/${id}/slack-channel`);
 	}
@@ -261,6 +302,10 @@ export const useMajorIncidentStore = defineStore("majorIncidents", () => {
 		reopenIncident,
 		saveReport,
 		createSlackChannel,
+		addAction,
+		updateAction,
+		deleteAction,
+		suggestActions,
 		suggestSeverity,
 		draftReport,
 		draftSummary,

@@ -1393,6 +1393,25 @@ func initAPISchema() error {
 			},
 		},
 		{
+			// A major incident's action items. The assignee is a team
+			// member: a jman user by username, or a Slack-only member by
+			// assignee_slack_user_id with an empty username.
+			Name: "major_incident_actions",
+			Columns: map[string]string{
+				"id":                     "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"incident_id":            "INTEGER NOT NULL REFERENCES major_incidents(id) ON DELETE CASCADE",
+				"text":                   "TEXT NOT NULL",
+				"assignee":               "TEXT NOT NULL DEFAULT ''",
+				"assignee_slack_user_id": "TEXT NOT NULL DEFAULT ''",
+				"done":                   "INTEGER NOT NULL DEFAULT 0",
+				"done_by":                "TEXT NOT NULL DEFAULT ''",
+				"done_at":                "DATETIME",
+				"created_by":             "TEXT NOT NULL DEFAULT ''",
+				"created_at":             "DATETIME NOT NULL",
+				"updated_at":             "DATETIME NOT NULL",
+			},
+		},
+		{
 			// A major incident's timeline. occurred_at is when it happened
 			// (editable for opened, closed and update), recorded_at when
 			// jman stored it.
@@ -1741,6 +1760,10 @@ func initAPISchema() error {
 		return err
 	}
 	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_major_incident_events_incident ON major_incident_events(incident_id, occurred_at);")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_major_incident_actions_incident ON major_incident_actions(incident_id, id);")
 	if err != nil {
 		return err
 	}

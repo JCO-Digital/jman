@@ -46,6 +46,8 @@ const (
 	MajorIncidentEventAlertUnlink  = "alert_unlinked"
 	MajorIncidentEventNag          = "nag"
 	MajorIncidentEventAIDraft      = "ai_draft"
+	// MajorIncidentEventAction records a change to an action item.
+	MajorIncidentEventAction = "action"
 )
 
 // ValidMajorIncidentSeverity reports whether s is a severity.
@@ -230,4 +232,51 @@ type AIIncidentReportDraft struct {
 // AIIncidentSummary is the incident-summary agent's status summary.
 type AIIncidentSummary struct {
 	Summary string `json:"summary"`
+}
+
+// MajorIncidentAction is an action item: something to do for the
+// incident, done or not, optionally assigned to a team member (a jman
+// user by Assignee, or a Slack-only member by AssigneeSlackUserID).
+type MajorIncidentAction struct {
+	ID                  int64      `json:"id"`
+	IncidentID          int64      `json:"incident_id"`
+	Text                string     `json:"text"`
+	Assignee            string     `json:"assignee,omitempty"`
+	AssigneeSlackUserID string     `json:"assignee_slack_user_id,omitempty"`
+	Done                bool       `json:"done"`
+	DoneBy              string     `json:"done_by,omitempty"`
+	DoneAt              *time.Time `json:"done_at,omitempty"`
+	CreatedBy           string     `json:"created_by"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+// AssigneeMember is the team member the item is assigned to, nil when it
+// isn't assigned or its assignee has left the team.
+func (m *MajorIncident) AssigneeMember(a *MajorIncidentAction) *MajorIncidentMember {
+	for i := range m.Members {
+		mem := &m.Members[i]
+		if a.Assignee != "" && mem.Username == a.Assignee {
+			return mem
+		}
+		if a.Assignee == "" && a.AssigneeSlackUserID != "" && mem.Username == "" && mem.SlackUserID == a.AssigneeSlackUserID {
+			return mem
+		}
+	}
+	return nil
+}
+
+// AIIncidentActions are the incident-actions agent's suggestions.
+type AIIncidentActions struct {
+	Actions []AIIncidentAction `json:"actions"`
+}
+
+// AIIncidentAction is one suggested action item, with the team member it
+// would go to (empty when none is obvious) and why.
+type AIIncidentAction struct {
+	Text                string `json:"text"`
+	Assignee            string `json:"assignee,omitempty"`
+	AssigneeSlackUserID string `json:"assignee_slack_user_id,omitempty"`
+	AssigneeName        string `json:"assignee_name,omitempty"`
+	Reason              string `json:"reason"`
 }

@@ -4,6 +4,7 @@ import ViewHeader from "../../components/ViewHeader.vue";
 import AppIcon from "../../components/AppIcon.vue";
 import IncidentReportModal from "../../components/IncidentReportModal.vue";
 import SlackMemberPicker from "../../components/SlackMemberPicker.vue";
+import IncidentActionItems from "../../components/IncidentActionItems.vue";
 import {
 	useMajorIncidentStore,
 	type MajorIncidentChanges,
@@ -262,6 +263,8 @@ function eventIcon(e: MajorIncidentEvent): string {
 			return "⏰";
 		case "ai_draft":
 			return "✨";
+		case "action":
+			return "☑️";
 		default:
 			return "•";
 	}
@@ -447,188 +450,196 @@ const openFor = computed(() =>
 		<p v-else-if="isLoading && !inc" class="loading-state">Loading…</p>
 
 		<div v-if="inc" class="incident-layout">
-			<section class="card timeline-card">
-				<div class="timeline-head">
-					<h2>Timeline</h2>
-					<button
-						v-if="
-							inc.access.write && inc.ai_enabled && !summary.open
-						"
-						class="btn btn-outline btn-sm"
-						title="Draft a status summary from the record with AI; you edit it before posting"
-						@click="draftSummary"
-					>
-						✨ Status summary
-					</button>
-				</div>
-
-				<div v-if="summary.open" class="summary-draft">
-					<p v-if="summary.drafting" class="sub-text">
-						Drafting a status summary…
-					</p>
-					<template v-else>
-						<label for="summary-text" class="sub-text text-xs">
-							Status summary drafted with AI: check and edit it
-							before posting
-						</label>
-						<textarea
-							id="summary-text"
-							v-model="summary.text"
-							rows="8"
-						></textarea>
-						<div class="form-actions">
-							<button
-								type="button"
-								class="btn btn-outline btn-sm"
-								@click="
-									Object.assign(summary, {
-										open: false,
-										text: '',
-										runId: '',
-									})
-								"
-							>
-								Discard
-							</button>
-							<button
-								type="button"
-								class="btn btn-outline btn-sm"
-								@click="draftSummary"
-							>
-								Draft again
-							</button>
-							<button
-								type="button"
-								class="btn btn-primary btn-sm"
-								:disabled="
-									postingSummary || !summary.text.trim()
-								"
-								@click="postSummary"
-							>
-								{{
-									inc.slack_channel_url
-										? "Post to timeline and Slack"
-										: "Add to timeline"
-								}}
-							</button>
-						</div>
-					</template>
-				</div>
-
-				<form
-					v-if="inc.access.write"
-					class="update-form"
-					@submit.prevent="postUpdate"
-					@keydown.ctrl.enter.prevent="postUpdate"
-					@keydown.meta.enter.prevent="postUpdate"
-				>
-					<textarea
-						v-model="newUpdate.text"
-						rows="3"
-						placeholder="Write an update: what was found, what was done"
-					></textarea>
-					<div class="update-form-foot">
-						<label class="sub-text text-xs">
-							Happened at
-							<input
-								v-model="newUpdate.at"
-								type="datetime-local"
-								title="When it happened; empty is now"
-							/>
-						</label>
+			<div class="incident-main">
+				<IncidentActionItems :incident="inc" @changed="load" />
+				<section class="card timeline-card">
+					<div class="timeline-head">
+						<h2>Timeline</h2>
 						<button
-							type="submit"
-							class="btn btn-primary btn-sm"
-							:disabled="posting || !newUpdate.text.trim()"
+							v-if="
+								inc.access.write &&
+								inc.ai_enabled &&
+								!summary.open
+							"
+							class="btn btn-outline btn-sm"
+							title="Draft a status summary from the record with AI; you edit it before posting"
+							@click="draftSummary"
 						>
-							Add update
+							✨ Status summary
 						</button>
 					</div>
-				</form>
 
-				<ol class="timeline">
-					<li
-						v-for="e in timeline"
-						:key="e.id"
-						:class="['timeline-entry', `kind-${e.kind}`]"
-					>
-						<span class="timeline-icon" aria-hidden="true">{{
-							eventIcon(e)
-						}}</span>
-						<div class="timeline-body">
-							<div class="timeline-meta">
-								<time
-									:datetime="e.occurred_at"
-									:title="`Recorded ${formatDateTime(e.recorded_at)}`"
-									>{{ formatDateTime(e.occurred_at) }}</time
-								>
-								<span v-if="e.author" class="sub-text">
-									· {{ authorName(e) }}</span
-								>
-								<span
-									v-if="e.kind === 'ai_draft'"
-									class="sub-text"
-									>· status summary, drafted with AI</span
-								>
-								<span
-									v-if="e.kind === 'slack_message'"
-									class="sub-text"
-									>· in Slack{{
-										e.data?.edited ? " (edited)" : ""
-									}}</span
-								>
+					<div v-if="summary.open" class="summary-draft">
+						<p v-if="summary.drafting" class="sub-text">
+							Drafting a status summary…
+						</p>
+						<template v-else>
+							<label for="summary-text" class="sub-text text-xs">
+								Status summary drafted with AI: check and edit
+								it before posting
+							</label>
+							<textarea
+								id="summary-text"
+								v-model="summary.text"
+								rows="8"
+							></textarea>
+							<div class="form-actions">
 								<button
-									v-if="
-										canEditEvent(e) && editingEvent !== e.id
+									type="button"
+									class="btn btn-outline btn-sm"
+									@click="
+										Object.assign(summary, {
+											open: false,
+											text: '',
+											runId: '',
+										})
 									"
-									class="btn-icon"
-									:title="
-										e.kind === 'update'
-											? 'Edit the update'
-											: 'Move the marker'
-									"
-									@click="startEditEvent(e)"
 								>
-									<AppIcon name="edit" size="13" />
+									Discard
+								</button>
+								<button
+									type="button"
+									class="btn btn-outline btn-sm"
+									@click="draftSummary"
+								>
+									Draft again
+								</button>
+								<button
+									type="button"
+									class="btn btn-primary btn-sm"
+									:disabled="
+										postingSummary || !summary.text.trim()
+									"
+									@click="postSummary"
+								>
+									{{
+										inc.slack_channel_url
+											? "Post to timeline and Slack"
+											: "Add to timeline"
+									}}
 								</button>
 							</div>
+						</template>
+					</div>
 
-							<form
-								v-if="editingEvent === e.id"
-								class="event-edit"
-								@submit.prevent="saveEvent(e)"
+					<form
+						v-if="inc.access.write"
+						class="update-form"
+						@submit.prevent="postUpdate"
+						@keydown.ctrl.enter.prevent="postUpdate"
+						@keydown.meta.enter.prevent="postUpdate"
+					>
+						<textarea
+							v-model="newUpdate.text"
+							rows="3"
+							placeholder="Write an update: what was found, what was done"
+						></textarea>
+						<div class="update-form-foot">
+							<label class="sub-text text-xs">
+								Happened at
+								<input
+									v-model="newUpdate.at"
+									type="datetime-local"
+									title="When it happened; empty is now"
+								/>
+							</label>
+							<button
+								type="submit"
+								class="btn btn-primary btn-sm"
+								:disabled="posting || !newUpdate.text.trim()"
 							>
-								<textarea
-									v-if="e.kind === 'update'"
-									v-model="eventEdit.text"
-									rows="3"
-								></textarea>
-								<div class="update-form-foot">
-									<input
-										v-model="eventEdit.at"
-										type="datetime-local"
-										required
-									/>
-									<button
-										type="button"
-										class="btn btn-outline btn-sm"
-										@click="editingEvent = null"
+								Add update
+							</button>
+						</div>
+					</form>
+
+					<ol class="timeline">
+						<li
+							v-for="e in timeline"
+							:key="e.id"
+							:class="['timeline-entry', `kind-${e.kind}`]"
+						>
+							<span class="timeline-icon" aria-hidden="true">{{
+								eventIcon(e)
+							}}</span>
+							<div class="timeline-body">
+								<div class="timeline-meta">
+									<time
+										:datetime="e.occurred_at"
+										:title="`Recorded ${formatDateTime(e.recorded_at)}`"
+										>{{
+											formatDateTime(e.occurred_at)
+										}}</time
 									>
-										Cancel
-									</button>
-									<button
-										type="submit"
-										class="btn btn-primary btn-sm"
+									<span v-if="e.author" class="sub-text">
+										· {{ authorName(e) }}</span
 									>
-										Save
+									<span
+										v-if="e.kind === 'ai_draft'"
+										class="sub-text"
+										>· status summary, drafted with AI</span
+									>
+									<span
+										v-if="e.kind === 'slack_message'"
+										class="sub-text"
+										>· in Slack{{
+											e.data?.edited ? " (edited)" : ""
+										}}</span
+									>
+									<button
+										v-if="
+											canEditEvent(e) &&
+											editingEvent !== e.id
+										"
+										class="btn-icon"
+										:title="
+											e.kind === 'update'
+												? 'Edit the update'
+												: 'Move the marker'
+										"
+										@click="startEditEvent(e)"
+									>
+										<AppIcon name="edit" size="13" />
 									</button>
 								</div>
-							</form>
-							<p v-else class="timeline-text">{{ e.text }}</p>
-						</div>
-					</li>
-				</ol>
-			</section>
+
+								<form
+									v-if="editingEvent === e.id"
+									class="event-edit"
+									@submit.prevent="saveEvent(e)"
+								>
+									<textarea
+										v-if="e.kind === 'update'"
+										v-model="eventEdit.text"
+										rows="3"
+									></textarea>
+									<div class="update-form-foot">
+										<input
+											v-model="eventEdit.at"
+											type="datetime-local"
+											required
+										/>
+										<button
+											type="button"
+											class="btn btn-outline btn-sm"
+											@click="editingEvent = null"
+										>
+											Cancel
+										</button>
+										<button
+											type="submit"
+											class="btn btn-primary btn-sm"
+										>
+											Save
+										</button>
+									</div>
+								</form>
+								<p v-else class="timeline-text">{{ e.text }}</p>
+							</div>
+						</li>
+					</ol>
+				</section>
+			</div>
 
 			<aside class="incident-side">
 				<section class="card">
@@ -953,6 +964,17 @@ const openFor = computed(() =>
 
 	@media (max-width: 960px) {
 		grid-template-columns: 1fr;
+	}
+}
+
+.incident-main {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	min-width: 0;
+
+	& .card {
+		margin: 0;
 	}
 }
 

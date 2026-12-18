@@ -304,3 +304,16 @@ func TestFilesInMessages(t *testing.T) {
 		t.Errorf("texts = %q, want %q", texts, want)
 	}
 }
+
+func TestActionEventMessage(t *testing.T) {
+	inc := &models.MajorIncident{Members: []models.MajorIncidentMember{{Username: "alice", Name: "Alice"}}}
+	e := models.MajorIncidentEvent{Kind: models.MajorIncidentEventAction, Author: "alice",
+		Text: "Action item assigned to Pat: Ask the host", Data: json.RawMessage(`{"action_id":3,"mention":"UPAT"}`)}
+	if got := eventMessage(inc, e); got != "_Action item assigned to Pat: Ask the host · Alice_ <@UPAT>" {
+		t.Errorf("message = %q", got)
+	}
+	e.Data = json.RawMessage(`{"action_id":3}`)
+	if got := eventMessage(inc, e); got != "_Action item assigned to Pat: Ask the host · Alice_" {
+		t.Errorf("message without mention = %q", got)
+	}
+}
