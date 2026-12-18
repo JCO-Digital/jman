@@ -16,7 +16,7 @@ The sections:
 - timeline: the key moments as lines "YYYY-MM-DD HH:MM – what happened", in the record's time zone, written for the client: when the problem started, when it was noticed, major steps, when service was restored, when the incident was closed. Usually five to twelve lines. Use the open periods and alert times for start and end, not the time someone first wrote about it.
 - root_cause: why it happened, as far as the record shows.
 - resolution: what was done to restore service.
-- follow_ups: actions to prevent it happening again or to finish the work, as lines starting with "- ". Only actions the record mentions or that follow directly from the cause; mark suggestions of your own as proposed ("Proposed: …").
+- follow_ups: actions to prevent it happening again or to finish the work, as lines starting with "- ". Start from the action items that are still open and matter to the client (leave out internal chores), then other actions the record mentions or that follow directly from the cause; mark suggestions of your own as proposed ("Proposed: …").
 
 Plain text, no Markdown headings or bold. Write in the language most of the record is written in (Finnish or English). If the team has already written some sections, keep their facts and wording style consistent with yours; your draft of those sections is used only if the team chooses to replace theirs.
 

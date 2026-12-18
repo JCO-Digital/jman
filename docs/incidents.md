@@ -113,13 +113,13 @@ setting, when set); a Slack-only member has only `slack_user_id` and the
 | Column | Notes |
 | --- | --- |
 | `id`, `incident_id` | |
-| `kind` | `opened`, `closed`, `update`, `slack_message`, `status`, `severity`, `lead`, `member`, `details` (title, description or impact changed), `alert_linked`, `alert_unlinked`, `nag`, `ai_draft` |
+| `kind` | `opened`, `closed`, `update`, `slack_message`, `status`, `severity`, `lead`, `member`, `details` (title, description or impact changed), `alert_linked`, `alert_unlinked`, `nag`, `ai_draft`, `action` (an action item added, assigned, done, reopened or removed) |
 | `occurred_at` | When it happened; editable for `opened`, `closed` and `update` |
 | `recorded_at` | When jman stored it; never changes |
 | `author` | jman username, or the Slack user for `slack_message` |
 | `text` | |
 | `slack_ts` | The Slack message `ts` for `slack_message`, empty otherwise |
-| `data` | JSON for the kind: old and new value, alert ID |
+| `data` | JSON for the kind: old and new value, alert ID; for `action` the item's `action_id` and the assignee's Slack ID as `mention` |
 
 A unique index on `(incident_id, slack_ts)` where `slack_ts` isn't empty
 finds a message for its edits and deletions and keeps it from being stored
@@ -127,6 +127,25 @@ twice when history is fetched again.
 
 The last activity, which the nag counts from, is the newest `recorded_at`
 of a person's entry (not `nag`).
+
+### `major_incident_actions`: action items
+
+| Column | Notes |
+| --- | --- |
+| `id`, `incident_id` | Deleted with the incident |
+| `text` | Multi-line |
+| `assignee` | A team member's jman username, or empty |
+| `assignee_slack_user_id` | A Slack-only team member, when `assignee` is empty |
+| `done`, `done_by`, `done_at` | |
+| `created_by`, `created_at`, `updated_at` | |
+
+Action items are the things to do for the incident: a list the team keeps
+on the incident page, each with a done box and optionally one team member
+it is assigned to. Anyone on the team adds, edits, ticks and removes them.
+Adding, assigning, ticking, reopening and removing are timeline entries
+(`action`) and go to the Slack channel, which @mentions the assignee; text
+edits are only stored. An assignee who leaves the team keeps the item but
+is no longer shown.
 
 ### Alerts
 
@@ -141,7 +160,8 @@ The `incidents` table gets `major_incident_id`, `0` when not escalated.
    - creates the private channel `inc-<id>-<slug of title>` and posts the
      summary with a link to jman; invites the team when asked, and always the
      lead;
-   - announces the incident in `slackMonitorChannel`: its ID, severity and
+   - announces the incident in the security alerts channel
+     (`slackSecurityChannel`, or `slackChannel` when unset): its ID, severity and
      lead only, with no title or details, because of the visibility rule.
 2. **Work.** Updates written in jman go to the timeline and are posted to
    the channel. Messages in the channel come to the timeline as
@@ -227,7 +247,7 @@ needs the bot to create channels and read their messages.
 Agents in `internal/ai/agents/incident`, run through the gateway
 (`docs/ai-gateway.md`) on the incident's record: its details, team, open
 periods, linked alerts and timeline (nags and deleted Slack messages left
-out), in the server's time zone. They suggest and draft; people review
+out) and action items, in the server's time zone. They suggest and draft; people review
 before anything is used.
 
 - `incident-severity` (effort low): a ✨ Suggest button next to severity
@@ -242,13 +262,20 @@ before anything is used.
 - `incident-summary` (effort medium): ✨ Status summary on the timeline
   (the team) drafts a short summary for the channel. The person edits it
   and posts it; it becomes an `ai_draft` entry by them (activity for the
-  nag) and is posted to the Slack channel.
+  nag) and is posted to the Slack channel. Open action items show what is
+  planned.
+- `incident-actions` (effort medium): ✨ Suggest on the action items (the
+  team) suggests up to ten items not on the list yet, each with a reason
+  and, when the record makes it clear, a team member to assign it to. The
+  person picks which to add. The report draft's follow-ups start from the
+  open action items that matter to customers.
 
 The record holds names and Slack messages, so these agents are
 **private** (`Spec.Private`) and never batched: they run only through the
 incident routes below, which check the team, and the general AI endpoints
 refuse to start them, leave their runs out of lists and answer 404 for
-them. The prompts are `severity.md`, `report.md` and `summary.md` beside
+them. The prompts are `severity.md`, `report.md`, `summary.md` and
+`actions.md` beside
 the agents; the severity definitions in `severity.md` are the team's to
 tune. With `aiFake` (local development) they give canned answers.
 
@@ -258,7 +285,7 @@ tune. With `aiFake` (local development) they give canned answers.
 | --- | --- |
 | See an incident and its report | Its team, admins |
 | Start an incident, escalate an alert | `edit` and higher |
-| Write updates, change details, status and severity, link and unlink alerts | Its team, admins |
+| Write updates, change details, status and severity, link and unlink alerts, keep the action items | Its team, admins |
 | Edit an update | Its author, the lead, admins |
 | Change lead or team, close, reopen, edit markers, edit the report | The lead, admins |
 
@@ -274,7 +301,7 @@ Under `/api/major-incidents` (`internal/api/major_incident_handlers.go`):
 | --- | --- |
 | `GET /` | The incidents the user sees; `filter` is `active` (default), `closed` or `all` |
 | `POST /` | Start one: title, description, impact, severity, lead, members, `alert_ids`, `opened_at` |
-| `GET /{id}` | The incident with its timeline, linked alerts and the user's `access` |
+| `GET /{id}` | The incident with its timeline, linked alerts, action items (`actions`) and the user's `access` |
 | `PATCH /{id}` | Title, description, impact, severity, status (`open`/`monitoring`), lead, members |
 | `POST /{id}/events` | An update: text and an optional `occurred_at` |
 | `PATCH /{id}/events/{eventId}` | An update's text or time, a marker's time |
@@ -282,11 +309,15 @@ Under `/api/major-incidents` (`internal/api/major_incident_handlers.go`):
 | `POST /{id}/close` | The report and an optional `closed_at` |
 | `POST /{id}/reopen` | An optional `opened_at` |
 | `PUT /{id}/report` | The report's sections |
+| `POST /{id}/actions` | Add an action item: `text`, and `assignee` (username) or `assignee_slack_user_id` (team) |
+| `PATCH /{id}/actions/{actionId}` | Its `text`, `done`, assignee (both empty unassigns) (team) |
+| `DELETE /{id}/actions/{actionId}` | Remove it (team) |
 | `POST /{id}/slack-channel` | Create the Slack channel when opening the incident didn't |
 | `POST /severity-suggestion` | `incident-severity` on title, description, impact, `alert_ids` (edit level) |
 | `POST /{id}/report-draft` | `incident-report` (lead, admins) |
 | `POST /{id}/summary-draft` | `incident-summary` (the team) |
 | `POST /{id}/summary` | Post a reviewed summary: `text`, `run_id` |
+| `POST /{id}/actions-draft` | `incident-actions` (the team) |
 | `GET /ai-runs/{runId}` | An incident agent's run: the incident's team, the requester of a severity suggestion, admins |
 
 The AI routes wait up to 60 seconds and answer 200 with the finished run,
@@ -307,7 +338,7 @@ print-styled report (`/incidents/<id>/report`).
    ignored. Separate change.
 1. **Incidents in jman (built):** the tables, the API, start and escalate, the
    timeline, close and reopen, the report page with PDF via print,
-   announcements in `slackMonitorChannel`. Usable on its own.
+   announcements in the security alerts channel. Usable on its own.
 2. **Slack channel (built):** Socket Mode, channel create, invite and archive,
    Slack-only team members,
    channel messages in the timeline with history caught up on reconnect,

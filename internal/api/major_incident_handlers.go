@@ -16,6 +16,7 @@ import (
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/incidentslack"
 	"github.com/JCO-Digital/jman/internal/models"
+	"github.com/JCO-Digital/jman/internal/slack"
 	"github.com/JCO-Digital/jman/internal/verb"
 )
 
@@ -240,7 +241,9 @@ type majorIncidentDetail struct {
 	*models.MajorIncident
 	Events []models.MajorIncidentEvent `json:"events"`
 	Alerts []models.Incident           `json:"alerts"`
-	Access majorIncidentAccess         `json:"access"`
+	// Actions are the action items, oldest first.
+	Actions []models.MajorIncidentAction `json:"actions"`
+	Access  majorIncidentAccess          `json:"access"`
 	// SlackEnabled says incidents get Slack channels; SlackChannelURL
 	// opens this one's.
 	SlackEnabled    bool   `json:"slack_enabled"`
@@ -260,7 +263,12 @@ func writeMajorIncidentDetail(w http.ResponseWriter, status int, inc *models.Maj
 		writeMajorIncidentError(w, "alerts", err)
 		return
 	}
-	detail := majorIncidentDetail{MajorIncident: inc, Events: events, Alerts: alerts, Access: access, SlackEnabled: incidentslack.Enabled(), AIEnabled: ai.Default.Enabled()}
+	actions, err := db.GetMajorIncidentActions(inc.ID)
+	if err != nil {
+		writeMajorIncidentError(w, "action items", err)
+		return
+	}
+	detail := majorIncidentDetail{MajorIncident: inc, Events: events, Alerts: alerts, Actions: actions, Access: access, SlackEnabled: incidentslack.Enabled(), AIEnabled: ai.Default.Enabled()}
 	if base := incidentslack.TeamURL(); base != "" && inc.SlackChannelID != "" {
 		detail.SlackChannelURL = strings.TrimSuffix(base, "/") + "/archives/" + inc.SlackChannelID
 	}
@@ -382,7 +390,8 @@ func CreateMajorIncidentHandler(usersCfg *config.UsersConfig) http.HandlerFunc {
 	}
 }
 
-// announceMajorIncident tells the monitoring channel that an incident was
+// announceMajorIncident tells the security channel (slackSecurityChannel,
+// or slackChannel when unset) that an incident was
 // opened: its ID, severity and lead only, as the incident itself is for its
 // team. A variable so tests can catch it.
 var announceMajorIncident = func(inc *models.MajorIncident, leadName string) {
@@ -397,7 +406,14 @@ var announceMajorIncident = func(inc *models.MajorIncident, leadName string) {
 	if base := strings.TrimSuffix(config.Cfg.WebURL, "/"); base != "" {
 		msg += fmt.Sprintf(" · <%s/incidents/%d|open in jman>", base, inc.ID)
 	}
-	go sendMonitorSlack(msg)
+	if config.Cfg.TokenSlack == "" {
+		return
+	}
+	go func() {
+		if err := slack.SendMessageToChannel(msg, securitySlackChannel(), true); err != nil {
+			verb.LogPrintf(verb.Normal, "Failed to announce incident %s in Slack: %v", inc.Ref(), err)
+		}
+	}()
 }
 
 type updateMajorIncidentRequest struct {
