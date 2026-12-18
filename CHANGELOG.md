@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.62.0 (2026-12-18)
+
+#### Features
+
+- incidents: show Slack emoji codes as emoji in the timeline (eb0c4ba)
+
 ## 7.61.0 (2026-12-17)
 
 #### Features
