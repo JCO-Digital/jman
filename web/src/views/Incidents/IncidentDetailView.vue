@@ -5,6 +5,7 @@ import AppIcon from "../../components/AppIcon.vue";
 import IncidentReportModal from "../../components/IncidentReportModal.vue";
 import SlackMemberPicker from "../../components/SlackMemberPicker.vue";
 import IncidentActionItems from "../../components/IncidentActionItems.vue";
+import { discardReportDraft } from "../../composables/useReportDraft";
 import {
 	useMajorIncidentStore,
 	type MajorIncidentChanges,
@@ -316,6 +317,7 @@ async function saveReport(report: MajorIncidentReport, closedAt?: string) {
 			reportModal.value === "close"
 				? await store.closeIncident(inc.value.id, report, closedAt)
 				: await store.saveReport(inc.value.id, report);
+		discardReportDraft(inc.value.id);
 		toast.addToast(
 			reportModal.value === "close" ? "Incident closed" : "Report saved",
 			"success",
