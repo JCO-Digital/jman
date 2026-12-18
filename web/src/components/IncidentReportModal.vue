@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { reactive, ref } from "vue";
+import { onMounted, onUnmounted, watch } from "vue";
 import AppIcon from "./AppIcon.vue";
-import type { MajorIncidentReport } from "../types";
-import { fromLocalInput } from "../utils/majorIncident";
-import { useMajorIncidentStore } from "../stores/majorIncidents";
+import type { AIIncidentReportDraft, MajorIncidentReport } from "../types";
+import {
+	formatDateTime,
+	fromLocalInput,
+	incidentRef,
+} from "../utils/majorIncident";
 import { useConfirm } from "../composables/useConfirm";
+import {
+	reportDraft,
+	requestAIReportDraft,
+} from "../composables/useReportDraft";
 
 // The incident report's sections: filled in when closing the incident
 // (closing adds the closed marker) or edited later. The report goes to
 // customers and partners, so its timeline is written for them, not copied
-// from the incident's.
+// from the incident's. What is written is a draft kept outside the modal
+// (useReportDraft), so closing the modal doesn't lose it.
 
 const props = defineProps<{
 	report: MajorIncidentReport;
@@ -27,8 +35,24 @@ const emit = defineEmits<{
 	(e: "save", report: MajorIncidentReport, closedAt?: string): void;
 }>();
 
-const form = reactive<MajorIncidentReport>({ ...props.report });
-const closedAt = ref("");
+const draft = reportDraft(props.incidentId, props.report);
+const form = draft.report;
+onMounted(() => (draft.open = true));
+onUnmounted(() => (draft.open = false));
+
+/** Starts again from the saved report; the draft is then dropped from
+ * storage as it holds nothing new. */
+function discard() {
+	Object.assign(draft, {
+		base: { ...props.report },
+		closedAt: "",
+		gaps: [],
+		pendingAI: null,
+		restored: false,
+		draftError: null,
+	});
+	Object.assign(form, props.report);
+}
 
 const sections: {
 	key: keyof MajorIncidentReport;
@@ -71,44 +95,50 @@ const sections: {
 
 // --- AI draft (incident-report agent) ----------------------------------
 
-const store = useMajorIncidentStore();
 const { confirm } = useConfirm();
-const drafting = ref(false);
-const draftError = ref<string | null>(null);
-const gaps = ref<string[]>([]);
+
+function askAI() {
+	requestAIReportDraft(
+		props.incidentId,
+		draft,
+		incidentRef(props.incidentId),
+	);
+}
 
 /** Fills the empty sections with the AI's draft, and the written ones too
  * if the user agrees. */
-async function draft() {
-	drafting.value = true;
-	draftError.value = null;
-	try {
-		const d = await store.draftReport(props.incidentId);
-		const written = sections.filter(
-			(s) => form[s.key].trim() && d[s.key].trim(),
-		);
-		const replace =
-			written.length > 0 &&
-			(await confirm(
-				`${written.map((s) => s.label).join(", ")} already ${written.length === 1 ? "has" : "have"} text. Replace ${written.length === 1 ? "it" : "them"} with the AI's draft too? Cancel keeps ${written.length === 1 ? "it" : "them"} and fills only the empty sections.`,
-				{ confirmLabel: "Replace" },
-			));
-		for (const s of sections) {
-			if (!form[s.key].trim() || replace) form[s.key] = d[s.key];
-		}
-		gaps.value = d.gaps;
-	} catch (e) {
-		draftError.value = (e as Error).message;
-	} finally {
-		drafting.value = false;
+async function applyAI(d: AIIncidentReportDraft) {
+	draft.pendingAI = null;
+	const written = sections.filter(
+		(s) => form[s.key].trim() && d[s.key].trim(),
+	);
+	const replace =
+		written.length > 0 &&
+		(await confirm(
+			`The AI's draft is ready. ${written.map((s) => s.label).join(", ")} already ${written.length === 1 ? "has" : "have"} text. Replace ${written.length === 1 ? "it" : "them"} with the AI's draft too? Cancel keeps ${written.length === 1 ? "it" : "them"} and fills only the empty sections.`,
+			{ confirmLabel: "Replace" },
+		));
+	for (const s of sections) {
+		if (!form[s.key].trim() || replace) form[s.key] = d[s.key];
 	}
+	draft.gaps = d.gaps;
 }
+
+// The AI's draft, when it arrives with the modal open or arrived while it
+// was closed.
+watch(
+	() => draft.pendingAI,
+	(d) => {
+		if (d) applyAI(d);
+	},
+	{ immediate: true },
+);
 
 function save() {
 	emit(
 		"save",
 		{ ...form },
-		props.closing ? fromLocalInput(closedAt.value) : undefined,
+		props.closing ? fromLocalInput(draft.closedAt) : undefined,
 	);
 }
 </script>
@@ -136,6 +166,29 @@ function save() {
 					</button>
 				</div>
 
+				<div
+					v-if="draft.restored"
+					class="report-restored"
+					role="status"
+				>
+					<span>
+						Your unsaved draft{{
+							draft.savedAt
+								? ` from ${formatDateTime(draft.savedAt)}`
+								: ""
+						}}
+						is restored.
+					</span>
+					<button
+						type="button"
+						class="btn btn-outline btn-sm"
+						title="Throw the draft away and start from the saved report"
+						@click="discard"
+					>
+						Discard draft
+					</button>
+				</div>
+
 				<div class="report-intro">
 					<p class="sub-text">
 						The report goes to customers and partners: keep it clear
@@ -146,22 +199,24 @@ function save() {
 						v-if="aiEnabled"
 						type="button"
 						class="btn btn-outline btn-sm"
-						:disabled="drafting"
+						:disabled="draft.drafting"
 						title="Draft the sections from the incident's record with AI; you review them before saving"
-						@click="draft"
+						@click="askAI"
 					>
 						{{
-							drafting
+							draft.drafting
 								? "Drafting… (up to a minute or two)"
 								: "✨ Draft with AI"
 						}}
 					</button>
 				</div>
-				<p v-if="draftError" class="form-error">{{ draftError }}</p>
-				<div v-if="gaps.length" class="report-gaps" role="status">
+				<p v-if="draft.draftError" class="form-error">
+					{{ draft.draftError }}
+				</p>
+				<div v-if="draft.gaps.length" class="report-gaps" role="status">
 					<strong>Check before sending (from the AI draft):</strong>
 					<ul>
-						<li v-for="g in gaps" :key="g">{{ g }}</li>
+						<li v-for="g in draft.gaps" :key="g">{{ g }}</li>
 					</ul>
 				</div>
 
@@ -169,7 +224,7 @@ function save() {
 					<label for="report-closed-at">Ended</label>
 					<input
 						id="report-closed-at"
-						v-model="closedAt"
+						v-model="draft.closedAt"
 						type="datetime-local"
 						title="When the incident ended; empty is now"
 					/>
@@ -221,6 +276,17 @@ textarea {
 	button {
 		flex-shrink: 0;
 	}
+}
+
+.report-restored {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 12px;
+	padding: 8px 12px;
+	border-radius: 6px;
+	background: var(--bg-hover);
 }
 
 .report-gaps {

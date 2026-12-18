@@ -3,6 +3,7 @@ import { defineStore } from "pinia";
 import router from "../router";
 import { BASE_URL } from "../utils/api";
 import { noteServerVersion } from "../utils/appUpdate";
+import { discardAllReportDrafts } from "../utils/reportDrafts";
 
 // Keys of the pre-cookie session, which kept a 24h access token in
 // localStorage. Cleared on startup so old tokens don't linger.
@@ -193,6 +194,7 @@ export const useAuthStore = defineStore("auth", () => {
 			credentials: "include",
 		}).catch(() => {});
 		clearSession();
+		discardAllReportDrafts();
 		channel?.postMessage("logout");
 		router.push("/login");
 	}
@@ -309,6 +311,7 @@ export const useAuthStore = defineStore("auth", () => {
 			channel.onmessage = (e) => {
 				if (e.data === "logout") {
 					clearSession();
+					discardAllReportDrafts();
 					redirectToLogin();
 				} else if (e.data === "login" && !isAuthenticated.value) {
 					refreshToken().then((ok) => {

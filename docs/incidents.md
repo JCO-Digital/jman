@@ -192,6 +192,13 @@ Sections, each a text field filled in at close:
 Plus the header: ID, title, severity, lead, team, open periods and time to
 closure.
 
+What is written in the close or report form is a draft kept in the
+browser (localStorage, per incident) until the report is saved, so closing
+the form doesn't lose it; reopening the form restores it, with a Discard
+button. An `incident-report` draft that arrives after the form was closed
+waits in it too: a toast says it's ready, and it is applied when the form
+is opened again. Logging out removes the drafts.
+
 **PDF** comes from a print-styled report page in the web UI, saved as PDF by
 the browser. No new dependencies, and the PDF matches the page. If jman has
 to produce PDF files itself later (email, API), the options are a Go PDF
