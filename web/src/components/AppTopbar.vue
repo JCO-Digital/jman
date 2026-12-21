@@ -59,7 +59,7 @@ const levelLabels: Record<string, string> = {
 const restrictedNotice = computed(() => {
 	const from = authStore.restrictedFrom;
 	if (!from) return null;
-	return `Two-factor authentication is not enabled, so your ${levelLabels[from] ?? from} privileges are limited to Edit. Enable 2FA under Settings → Account.`;
+	return `Two-factor authentication is not enabled, so your ${levelLabels[from] ?? from} privileges are limited to Edit. Enable 2FA under Account.`;
 });
 
 const initials = computed(() => {
@@ -200,7 +200,7 @@ const handleLogout = () => {
 					</div>
 					<RouterLink
 						v-if="restrictedNotice"
-						to="/settings"
+						to="/account"
 						class="nav-restricted-notice"
 						role="menuitem"
 					>
@@ -227,12 +227,12 @@ const handleLogout = () => {
 						</div>
 					</div>
 					<RouterLink
-						to="/settings"
+						to="/account"
 						class="user-menu-item"
 						role="menuitem"
 					>
-						<AppIcon name="settings" size="16" />
-						Account settings
+						<AppIcon name="users" size="16" />
+						Account
 					</RouterLink>
 					<button
 						class="user-menu-item"

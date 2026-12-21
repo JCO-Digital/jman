@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import { useAuthStore } from "../stores/auth";
 import { useIncidentStore } from "../stores/incidents";
 import { useVulnStore } from "../stores/vulns";
 import { useMajorIncidentStore } from "../stores/majorIncidents";
@@ -10,6 +11,7 @@ import AppIcon from "./AppIcon.vue";
 import packageInfo from "../../package.json";
 
 const route = useRoute();
+const authStore = useAuthStore();
 const incidentStore = useIncidentStore();
 const vulnStore = useVulnStore();
 const majorIncidentStore = useMajorIncidentStore();
@@ -106,6 +108,7 @@ onUnmounted(() => {
 
 		<div class="sidebar-footer">
 			<RouterLink
+				v-if="authStore.canEdit"
 				:to="settingsNavItem.to"
 				class="sidebar-item"
 				:class="{ active: isActive(settingsNavItem) }"

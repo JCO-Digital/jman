@@ -139,7 +139,7 @@ jman login https://jman.example.com   # the first time
 jman login                            # later, e.g. after the token expired
 ```
 
-A token expires after 90 days without use. Your tokens are listed, and can be revoked, under Settings → CLI Tokens in the web UI. `jman logout` revokes this device's token.
+A token expires after 90 days without use. Your tokens are listed, and can be revoked, under Account → CLI Tokens in the web UI. `jman logout` revokes this device's token.
 
 ### Local copy of the data
 

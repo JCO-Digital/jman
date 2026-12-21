@@ -30,13 +30,14 @@ is on call, escalates and calls.
 - **Backup:** the next person in the rotation after whoever is on call. When
   an override puts someone outside the rotation on call, the backup is the
   rotation's own person.
-- **Phone numbers:** each user sets their own in Settings → On Call
+- **Phone numbers:** each user sets their own in Account → On Call
   (`oncall_phone`, E.164), with a "Test call me" button. Someone without one
   is skipped, and the skip is logged on the page.
 
-Settings → On Call shows who is on call now, the next 6 weeks, the
-overrides, the rotation and the policy. Admins edit the rotation and the
-policy.
+Account → On Call (everyone) shows who is on call now and the next 6
+weeks, with your own phone number. Settings → On Call (editors and
+admins) shows them with the overrides, the rotation and the policy;
+editors add overrides, admins edit the rotation and the policy.
 
 ## Escalation
 
@@ -97,7 +98,7 @@ the alert, and jman shows the details.
 3. Set `sinchApplicationKey`, `sinchApplicationSecret` (base64, as the
    dashboard shows it) and `sinchCallerId` in jman-api's config, and
    restart it.
-4. Use "Test call me" in Settings → On Call, then simulate an alert in
+4. Use "Test call me" in Account → On Call, then simulate an alert in
    Settings → Simulate Paging and press 1.
 
 Sinch's documentation recommends its Voice API v2 for new projects. jman

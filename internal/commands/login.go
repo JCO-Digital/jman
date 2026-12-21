@@ -196,7 +196,7 @@ func runLogout(cmd *cobra.Command, args []string) error {
 		ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Second)
 		defer cancel()
 		if err := client.New(apiURL, token).RevokeCurrentToken(ctx); err != nil && !errors.Is(err, client.ErrUnauthorized) {
-			verb.PrintErrorf(verb.Normal, "Warning: couldn't revoke the token in jman-api (%v). Revoke it under Settings → CLI Tokens in the web UI.\n", err)
+			verb.PrintErrorf(verb.Normal, "Warning: couldn't revoke the token in jman-api (%v). Revoke it under Account → CLI Tokens in the web UI.\n", err)
 		}
 	} else if !errors.Is(err, credentials.ErrNotFound) {
 		return err
