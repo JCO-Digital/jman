@@ -6,6 +6,7 @@ import (
 
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
+	"github.com/JCO-Digital/jman/internal/paging"
 	"github.com/JCO-Digital/jman/internal/verb"
 )
 
@@ -68,6 +69,11 @@ func SaveSettingHandler(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, "Key is required")
 		return
 	}
+	if key == paging.PhoneSetting {
+		// Checked there: paging calls it.
+		WriteError(w, http.StatusBadRequest, "Set the phone number with PUT /api/oncall/phone")
+		return
+	}
 
 	claims := GetAuthClaims(r.Context())
 	if claims == nil {
@@ -97,6 +103,11 @@ func PatchSettingHandler(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	if key == "" {
 		WriteError(w, http.StatusBadRequest, "Key is required")
+		return
+	}
+	if key == paging.PhoneSetting {
+		// Checked there: paging calls it.
+		WriteError(w, http.StatusBadRequest, "Set the phone number with PUT /api/oncall/phone")
 		return
 	}
 

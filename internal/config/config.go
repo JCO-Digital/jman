@@ -53,10 +53,23 @@ type AppConfig struct {
 	// (events.eu.pagerduty.com) instead of the default US endpoint. Set this
 	// to true if your PagerDuty account's URL contains "eu" (e.g.
 	// yourcompany.eu.pagerduty.com).
-	PagerDutyEURegion  bool `toml:"pagerdutyEuRegion" mapstructure:"pagerdutyEuRegion"`
-	MonitorThreshold   int  `toml:"monitorThreshold" mapstructure:"monitorThreshold"`
-	MonitorTimeout     int  `toml:"monitorTimeout" mapstructure:"monitorTimeout"`
-	MonitorCacheBypass bool `toml:"monitorCacheBypass" mapstructure:"monitorCacheBypass"`
+	PagerDutyEURegion bool `toml:"pagerdutyEuRegion" mapstructure:"pagerdutyEuRegion"`
+	// PagingMode is how jman's own paging runs (docs/paging.md):
+	// "simulation", the default, pages only simulated alerts and leaves
+	// real ones to PagerDuty. "live" is the switch from PagerDuty, still
+	// to come.
+	PagingMode string `toml:"pagingMode" mapstructure:"pagingMode"`
+	// SinchApplicationKey and SinchApplicationSecret are the Sinch Voice
+	// API application paging calls with; without them calls are only
+	// logged. SinchCallerID is the number calls come from (E.164), and
+	// SinchVoiceUrl the Voice API's base URL (Europe's by default).
+	SinchApplicationKey    string `toml:"sinchApplicationKey" mapstructure:"sinchApplicationKey"`
+	SinchApplicationSecret string `toml:"sinchApplicationSecret" mapstructure:"sinchApplicationSecret"`
+	SinchCallerID          string `toml:"sinchCallerId" mapstructure:"sinchCallerId"`
+	SinchVoiceURL          string `toml:"sinchVoiceUrl" mapstructure:"sinchVoiceUrl"`
+	MonitorThreshold       int    `toml:"monitorThreshold" mapstructure:"monitorThreshold"`
+	MonitorTimeout         int    `toml:"monitorTimeout" mapstructure:"monitorTimeout"`
+	MonitorCacheBypass     bool   `toml:"monitorCacheBypass" mapstructure:"monitorCacheBypass"`
 	// TextDiffMuteDays is how long a new update text diff mute lasts unless
 	// its creator picks another time (see docs/update-text-diff.md).
 	TextDiffMuteDays int `toml:"textDiffMuteDays" mapstructure:"textDiffMuteDays"`
@@ -311,6 +324,8 @@ func loadConfig() error {
 	viper.SetDefault("incidentNagMajorMinutes", 30)
 	viper.SetDefault("incidentNagWarningMinutes", 60)
 	viper.SetDefault("pagerdutyEuRegion", false)
+	viper.SetDefault("pagingMode", "simulation")
+	viper.SetDefault("sinchVoiceUrl", "")
 	viper.SetDefault("monitorThreshold", 3)
 	viper.SetDefault("monitorTimeout", 10)
 	viper.SetDefault("monitorCacheBypass", false)
@@ -382,6 +397,11 @@ func loadConfig() error {
 		"pagerdutyRoutingKey":               "PAGERDUTYROUTINGKEY",
 		"pagerdutyEscalationMinutes":        "PAGERDUTYESCALATIONMINUTES",
 		"pagerdutyEuRegion":                 "PAGERDUTYEUREGION",
+		"pagingMode":                        "PAGINGMODE",
+		"sinchApplicationKey":               "SINCHAPPLICATIONKEY",
+		"sinchApplicationSecret":            "SINCHAPPLICATIONSECRET",
+		"sinchCallerId":                     "SINCHCALLERID",
+		"sinchVoiceUrl":                     "SINCHVOICEURL",
 		"monitorThreshold":                  "MONITORTHRESHOLD",
 		"monitorTimeout":                    "MONITORTIMEOUT",
 		"monitorCacheBypass":                "MONITORCACHEBYPASS",

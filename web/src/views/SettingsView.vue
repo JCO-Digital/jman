@@ -12,6 +12,8 @@ import UserManagement from "../components/settings/UserManagement.vue";
 import AgentTokenManagement from "../components/settings/AgentTokenManagement.vue";
 import SiteManagement from "../components/settings/SiteManagement.vue";
 import CliTokenManagement from "../components/settings/CliTokenManagement.vue";
+import OnCallSettings from "../components/settings/OnCallSettings.vue";
+import PagingSimulation from "../components/settings/PagingSimulation.vue";
 
 // /settings[/<tab>]: My Account is the default and left out.
 const props = defineProps<{
@@ -25,11 +27,13 @@ const ALL_TABS: { key: string; label: string; level?: "edit" | "admin" }[] = [
 	{ key: "account", label: "My Account" },
 	{ key: "general", label: "General" },
 	{ key: "cli-tokens", label: "CLI Tokens" },
+	{ key: "oncall", label: "On Call" },
 	{ key: "ignored", label: "Ignore List", level: "edit" },
 	{ key: "backports", label: "Backports", level: "edit" },
 	{ key: "sites", label: "Sites", level: "edit" },
 	{ key: "users", label: "Users", level: "admin" },
 	{ key: "agent-tokens", label: "Agent Tokens", level: "admin" },
+	{ key: "paging", label: "Simulate Paging", level: "admin" },
 ];
 
 const tabs = computed<RouteTab[]>(() =>
@@ -75,6 +79,10 @@ watch(
 			<div class="settings-content">
 				<GeneralSettings v-if="activeTab === 'general'" />
 				<CliTokenManagement v-else-if="activeTab === 'cli-tokens'" />
+				<OnCallSettings v-else-if="activeTab === 'oncall'" />
+				<PagingSimulation
+					v-else-if="activeTab === 'paging' && authStore.canAdmin"
+				/>
 				<IgnoreManager v-else-if="activeTab === 'ignored'" />
 				<BackportManager
 					v-else-if="activeTab === 'backports' && authStore.canEdit"

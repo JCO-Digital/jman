@@ -14,6 +14,7 @@ import (
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/incidentslack"
 	"github.com/JCO-Digital/jman/internal/monitor"
+	"github.com/JCO-Digital/jman/internal/paging"
 	"github.com/JCO-Digital/jman/internal/refresh"
 	"github.com/JCO-Digital/jman/internal/tasks"
 	"github.com/JCO-Digital/jman/internal/updatejobs"
@@ -109,6 +110,10 @@ func runServe(cmd *cobra.Command, args []string) error {
 	if err := incidentslack.Start(cmd.Context()); err != nil {
 		log.Printf("Incident Slack channels are off: %v", err)
 	}
+
+	// On-call paging: simulated alerts only until the switch from
+	// PagerDuty (docs/paging.md).
+	paging.Start(cmd.Context())
 
 	// Start the site-monitoring scheduler
 	if !config.Cfg.MonitorDisabled {
