@@ -1430,6 +1430,62 @@ func initAPISchema() error {
 			},
 		},
 		{
+			// Paging (docs/paging.md): one row per alert being paged
+			// through the escalation policy. incident_id is 0 for a
+			// simulated alert.
+			Name: "pages",
+			Columns: map[string]string{
+				"id":           "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"incident_id":  "INTEGER NOT NULL DEFAULT 0",
+				"simulated":    "INTEGER NOT NULL DEFAULT 0",
+				"kind":         "TEXT NOT NULL DEFAULT ''",
+				"subject":      "TEXT NOT NULL DEFAULT ''",
+				"summary":      "TEXT NOT NULL DEFAULT ''",
+				"status":       "TEXT NOT NULL DEFAULT 'triggered'",
+				"step":         "INTEGER NOT NULL DEFAULT 0",
+				"next_step_at": "DATETIME",
+				"triggered_at": "DATETIME NOT NULL",
+				"acked_by":     "TEXT NOT NULL DEFAULT ''",
+				"acked_via":    "TEXT NOT NULL DEFAULT ''",
+				"acked_at":     "DATETIME",
+				"resolved_by":  "TEXT NOT NULL DEFAULT ''",
+				"resolved_at":  "DATETIME",
+				"created_by":   "TEXT NOT NULL DEFAULT ''",
+			},
+		},
+		{
+			// Every call made for a page; provider_id is the provider's
+			// call ID, which its callbacks name.
+			Name: "page_notifications",
+			Columns: map[string]string{
+				"id":          "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"page_id":     "INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE",
+				"step":        "INTEGER NOT NULL DEFAULT 0",
+				"username":    "TEXT NOT NULL DEFAULT ''",
+				"phone":       "TEXT NOT NULL DEFAULT ''",
+				"provider":    "TEXT NOT NULL DEFAULT ''",
+				"provider_id": "TEXT NOT NULL DEFAULT ''",
+				"status":      "TEXT NOT NULL",
+				"detail":      "TEXT NOT NULL DEFAULT ''",
+				"created_at":  "DATETIME NOT NULL",
+				"updated_at":  "DATETIME NOT NULL",
+			},
+		},
+		{
+			// Who is on call instead of the rotation, from starts_at to
+			// ends_at.
+			Name: "oncall_overrides",
+			Columns: map[string]string{
+				"id":         "INTEGER PRIMARY KEY AUTOINCREMENT",
+				"username":   "TEXT NOT NULL",
+				"starts_at":  "DATETIME NOT NULL",
+				"ends_at":    "DATETIME NOT NULL",
+				"note":       "TEXT NOT NULL DEFAULT ''",
+				"created_by": "TEXT NOT NULL DEFAULT ''",
+				"created_at": "DATETIME NOT NULL",
+			},
+		},
+		{
 			// inventory_items is the asset inventory (servers, domains, ...),
 			// a CMDB-style registry separate from the functional
 			// servers/sites in inventory.db. Manual entries are the core;
@@ -1770,6 +1826,26 @@ func initAPISchema() error {
 	// Finds a Slack message's entry for its edits and deletions, and keeps
 	// a message from being stored twice when channel history is read again.
 	_, err = apiDB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_major_incident_events_slack_ts ON major_incident_events(incident_id, slack_ts) WHERE slack_ts != '';")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_pages_status ON pages(status, next_step_at);")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_pages_incident ON pages(incident_id) WHERE incident_id != 0;")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_page_notifications_page ON page_notifications(page_id, id);")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_page_notifications_provider ON page_notifications(provider, provider_id) WHERE provider_id != '';")
+	if err != nil {
+		return err
+	}
+	_, err = apiDB.Exec("CREATE INDEX IF NOT EXISTS idx_oncall_overrides_ends ON oncall_overrides(ends_at);")
 	if err != nil {
 		return err
 	}

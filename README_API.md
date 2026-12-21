@@ -287,6 +287,19 @@ latestCliVersion = "6.12.0"          # newest CLI release (optional, defaults to
 - `POST /api/incidents/{id}/close` — Closes an incident manually and resets monitoring state for that domain. Closing a security incident closes its open findings (see File Scans in docs/API_SPECS.md).
 - `POST /api/incidents/{id}/ignore` — Adds the site to the monitor ignore list, closes the incident, and cancels PagerDuty.
 
+### On-call & Paging Endpoints
+
+jman's own on-call and phone calls, replacing PagerDuty; until the switch only simulated alerts page (see `docs/paging.md`).
+
+- `GET /api/oncall` — Who is on call now and the backup, the shifts of the next 6 weeks, the rotation, overrides and escalation policy, every user with whether they have a phone number, and your own number.
+- `PUT /api/oncall/phone` — Sets your phone number (`{"phone": "+358401234567"}`, E.164; `""` removes it). The generic settings routes refuse the `oncall_phone` key.
+- `POST /api/oncall/test-call` — Calls your own number to check it (one a minute).
+- `POST /api/oncall/overrides`, `DELETE /api/oncall/overrides/{id}` — Someone else on call from `starts_at` to `ends_at` (edit level).
+- `PUT /api/oncall/rotation`, `PUT /api/oncall/policy` — The rotation and the escalation policy (admin).
+- `POST /api/paging/simulate` — Pages a simulated alert (`kind` uptime, security or alert; `subject`; optional `summary`, read aloud) through the real rotation and policy, with real calls (admin).
+- `GET /api/paging/pages`, `GET /api/paging/pages/{id}` — Simulated pages, one with its calls; `POST /api/paging/pages/{id}/ack` and `/resolve` act on one as the alert would (admin).
+- `POST /api/paging/notifications/{id}/keypress` — With the fake caller, presses 1 (`{"digit":"1"}`) or nothing on a call (admin).
+
 **Authentication error responses:**
 
 | Status | Condition         | Body                                   |
@@ -305,6 +318,7 @@ Every response also carries the running version in an `X-Jman-Version` header. T
 - `POST /api/auth/login` — Authentication.
 - `POST /api/auth/refresh` — Authenticated by the refresh token cookie.
 - `POST /api/auth/logout` — Ends the session in the refresh token cookie.
+- `POST /api/paging/sinch/callback` — Sinch Voice API callbacks (a call's keypress and its end), checked against Sinch's signature with `sinchApplicationSecret`.
 
 ## Usage Example
 

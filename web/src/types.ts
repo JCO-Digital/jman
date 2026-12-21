@@ -2081,3 +2081,92 @@ export interface InventoryImportResult {
 	created: number;
 	updated: number;
 }
+
+// On-call and paging (docs/paging.md).
+export interface OnCallRotation {
+	users: string[];
+	start: string;
+	handoff_time: string;
+	timezone: string;
+	shift_days: number;
+}
+
+export interface PagingStep {
+	after_minutes: number;
+	target: "oncall" | "backup" | "everyone";
+}
+
+export interface PagingPolicy {
+	steps: PagingStep[];
+	repeat_minutes: number;
+}
+
+export interface OnCallOverride {
+	id: number;
+	username: string;
+	starts_at: string;
+	ends_at: string;
+	note: string;
+	created_by: string;
+	created_at: string;
+}
+
+export interface OnCallShift {
+	username: string;
+	start: string;
+	end: string;
+	override: boolean;
+}
+
+export interface OnCallUser {
+	username: string;
+	display_name: string;
+	has_phone: boolean;
+}
+
+export interface OnCallState {
+	mode: string;
+	provider: string;
+	callback_path: string;
+	rotation: OnCallRotation;
+	policy: PagingPolicy;
+	overrides: OnCallOverride[];
+	shifts: OnCallShift[];
+	now: { oncall: string; override: boolean; backup: string };
+	users: OnCallUser[];
+	my_phone: string;
+}
+
+export interface PageNotification {
+	id: number;
+	page_id: number;
+	step: number;
+	username: string;
+	phone: string;
+	provider: string;
+	provider_id: string;
+	status: string;
+	detail: string;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface PagingPage {
+	id: number;
+	incident_id: number;
+	simulated: boolean;
+	kind: string;
+	subject: string;
+	summary: string;
+	status: "triggered" | "acked" | "resolved";
+	step: number;
+	next_step_at?: string;
+	triggered_at: string;
+	acked_by: string;
+	acked_via: string;
+	acked_at?: string;
+	resolved_by: string;
+	resolved_at?: string;
+	created_by: string;
+	notifications?: PageNotification[];
+}

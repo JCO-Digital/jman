@@ -158,6 +158,23 @@ func RegisterHandlers(mux *http.ServeMux, version string, usersCfg config.UsersC
 	mux.Handle("POST /api/major-incidents/{id}/actions-draft", basic(DraftMajorIncidentActionsHandler))
 	mux.Handle("GET /api/slack/users", basic(SlackUsersHandler))
 
+	// --- On-call and paging routes (docs/paging.md) ---
+	mux.Handle("GET /api/oncall", basic(GetOnCallHandler(&usersCfg)))
+	mux.Handle("PUT /api/oncall/rotation", admin(SetOnCallRotationHandler(&usersCfg)))
+	mux.Handle("PUT /api/oncall/policy", admin(SetPagingPolicyHandler))
+	mux.Handle("POST /api/oncall/overrides", edit(CreateOnCallOverrideHandler(&usersCfg)))
+	mux.Handle("DELETE /api/oncall/overrides/{id}", edit(DeleteOnCallOverrideHandler))
+	mux.Handle("PUT /api/oncall/phone", basic(SetMyPhoneHandler))
+	mux.Handle("POST /api/oncall/test-call", basic(TestCallHandler))
+	mux.Handle("GET /api/paging/pages", admin(ListPagesHandler))
+	mux.Handle("GET /api/paging/pages/{id}", admin(GetPageHandler))
+	mux.Handle("POST /api/paging/simulate", admin(SimulateAlertHandler))
+	mux.Handle("POST /api/paging/pages/{id}/ack", admin(AckPageHandler))
+	mux.Handle("POST /api/paging/pages/{id}/resolve", admin(ResolvePageHandler))
+	mux.Handle("POST /api/paging/notifications/{id}/keypress", admin(FakeKeypressHandler))
+	// Sinch signs its callbacks; there is no user.
+	mux.HandleFunc("POST "+SinchCallbackPath, SinchCallbackHandler)
+
 	// --- AI gateway (advisory agents; see docs/ai-gateway.md) ---
 	mux.Handle("GET /api/ai/status", basic(AIStatusHandler))
 	mux.Handle("GET /api/ai/agents", basic(ListAIAgentsHandler))
