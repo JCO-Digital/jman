@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.64.0 (2026-12-21)
+
+#### Features
+
+- paging: on-call rotation, escalation and Sinch calls in simulation (c021e16)
+
+#### Documentation
+
+- paging: Sinch tested end to end; trial account limits (38e18fe)
+
 ## 7.63.0 (2026-12-18)
 
 #### Features
