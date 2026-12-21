@@ -101,8 +101,24 @@ the alert, and jman shows the details.
    Settings → Simulate Paging and press 1.
 
 Sinch's documentation recommends its Voice API v2 for new projects. jman
-uses the v1 callout, and the first test calls show whether that still
-works for a new account.
+uses the v1 callout, which works for a new account: on 2026-12-21 a test
+call, and a simulated alert acknowledged by pressing 1, went through
+end to end. Both callbacks (the keypress and the call's end) arrived signed
+and passed the check, with the secret as the dashboard shows it.
+
+A **trial account** calls only the number it signed up with: verifying
+another number isn't enough, and calls to it fail with `40300 Destination
+is forbidden`. It calls from a Sinch test number. Production needs an
+upgraded account (top-up from €10, the first payment checked by hand) and
+a rented number as `sinchCallerId`.
+
+For a local test, run `make local-dev` with the Sinch keys in
+`.local-dev.toml`, expose jman-api with `cloudflared tunnel --url
+http://localhost:8080`, and set the tunnel's URL plus
+`/api/paging/sinch/callback` as the app's callback URL.
+
+On-call people should save the caller ID as a contact and let it through
+Do Not Disturb (Emergency Bypass on iPhone, starred contacts on Android).
 
 ## Simulation mode
 
@@ -122,10 +138,10 @@ switch, for testing later.
 
 1. **Built:** rotation, overrides, escalation policy, settings UI, pages
    and the escalator, with a fake caller.
-2. **Built:** the Sinch caller and its signed callback, "Test call me", the
-   Simulate Paging tab. Still to do: the first real test call (check the
-   account, the caller ID and Finnish numbers), then testing with real calls
-   in production.
+2. **Built and tested with a trial account:** the Sinch caller and its
+   signed callback, "Test call me", the Simulate Paging tab. Still to do:
+   upgrade the account, rent a number, and test with real calls in
+   production.
 3. **Switch:** `pagingMode = live`. The three callers page through jman:
    uptime after `pagerdutyEscalationMinutes` (renamed), security incidents
    at `scanPagerDutySeverity` (renamed), and critical Alertmanager alerts.
