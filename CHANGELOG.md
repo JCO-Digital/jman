@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.65.0 (2026-12-26)
+
+#### Features
+
+- ui: split Account from Settings (fd68df3)
+
 ## 7.64.0 (2026-12-21)
 
 #### Features
