@@ -69,15 +69,41 @@ function legacyMonitoringTab(to: RouteLocationNormalized) {
 	};
 }
 
+// Settings tabs that moved to Account (everyone's own settings), by their
+// old key; "" is the old default tab, My Account.
+const movedToAccount: Record<string, string> = {
+	"": "",
+	account: "",
+	general: "preferences",
+	"cli-tokens": "cli-tokens",
+};
+
+// Settings URLs from before Account split from it, and from before its
+// tabs were routes (?tab=): where they are now, or null.
+function legacySettings(to: RouteLocationNormalized) {
+	const { tab: queryTab, ...query } = to.query;
+	const tab =
+		typeof queryTab === "string"
+			? queryTab
+			: typeof to.params.tab === "string"
+				? to.params.tab
+				: "";
+	const moved = movedToAccount[tab];
+	if (moved !== undefined) {
+		return { name: "account", params: { tab: moved }, query };
+	}
+	if (typeof queryTab === "string") {
+		return { name: "settings", params: { tab }, query };
+	}
+	return null;
+}
+
 // URLs from before the tabs were routes and the lists shared ?q=: the
 // location they now are, or null. These run on every navigation, not only
 // when a route is entered, since links within a page use them too.
 function legacyLocation(to: RouteLocationNormalized) {
 	if (to.name === "monitoring") return legacyMonitoringTab(to);
-	if (to.name === "settings" && typeof to.query.tab === "string") {
-		const { tab, ...query } = to.query;
-		return { name: "settings", params: { tab }, query };
-	}
+	if (to.name === "settings") return legacySettings(to);
 	if (to.name === "inventory" && typeof to.query.search === "string") {
 		const { search, ...query } = to.query;
 		return {
@@ -300,6 +326,13 @@ const router = createRouter({
 			name: "settings",
 			meta: { nav: "settings" },
 			component: () => import("../views/SettingsView.vue"),
+			props: true,
+		},
+		{
+			path: "/account/:tab?",
+			name: "account",
+			meta: { nav: "account" },
+			component: () => import("../views/AccountView.vue"),
 			props: true,
 		},
 		{

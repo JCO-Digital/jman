@@ -15,7 +15,8 @@ export type NavKey =
 	| "assets"
 	| "inventory"
 	| "reports"
-	| "settings";
+	| "settings"
+	| "account";
 
 export interface NavItem {
 	key: NavKey;
@@ -110,11 +111,20 @@ export const navGroups: NavGroup[] = [
 	},
 ];
 
+// Settings is for editors and admins (Ignore List is its first tab);
+// everyone's own settings are under Account, from the user menu.
 export const settingsNavItem: NavItem = {
 	key: "settings",
 	label: "Settings",
-	to: "/settings",
+	to: "/settings/ignored",
 	icon: "settings",
+};
+
+export const accountNavItem: NavItem = {
+	key: "account",
+	label: "Account",
+	to: "/account",
+	icon: "users",
 };
 
 /** The item with this key and the group it is in. */
@@ -123,6 +133,7 @@ export function findNavItem(
 ): { item: NavItem; group?: NavGroup } | undefined {
 	if (!key) return undefined;
 	if (key === settingsNavItem.key) return { item: settingsNavItem };
+	if (key === accountNavItem.key) return { item: accountNavItem };
 	for (const group of navGroups) {
 		const item = group.items.find((i) => i.key === key);
 		if (item) return { item, group };

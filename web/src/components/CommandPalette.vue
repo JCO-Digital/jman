@@ -5,7 +5,7 @@ import { useDataStore } from "../stores/data";
 import { useOrganizationStore } from "../stores/organization";
 import { useAuthStore } from "../stores/auth";
 import { useCommandPalette } from "../composables/useCommandPalette";
-import { navGroups, settingsNavItem } from "../navigation";
+import { accountNavItem, navGroups, settingsNavItem } from "../navigation";
 import { matchScore } from "../utils/fuzzy";
 import type { Organization } from "../types";
 import AppIcon from "./AppIcon.vue";
@@ -55,11 +55,19 @@ const pages = computed<Item[]>(() => {
 		}
 	}
 	items.push({
-		id: "page-settings",
-		label: settingsNavItem.label,
-		icon: settingsNavItem.icon,
-		to: settingsNavItem.to,
+		id: "page-account",
+		label: accountNavItem.label,
+		icon: accountNavItem.icon,
+		to: accountNavItem.to,
 	});
+	if (authStore.canEdit) {
+		items.push({
+			id: "page-settings",
+			label: settingsNavItem.label,
+			icon: settingsNavItem.icon,
+			to: settingsNavItem.to,
+		});
+	}
 	const sub = (
 		parent: string,
 		icon: string,
@@ -84,22 +92,25 @@ const pages = computed<Item[]>(() => {
 		["Templates", "/assets/templates"],
 		["Payment methods", "/assets/payment-methods"],
 	]);
-	const settings: [string, RouteLocationRaw][] = [
-		["My account", "/settings"],
-		["General", "/settings/general"],
-		["CLI tokens", "/settings/cli-tokens"],
-	];
+	sub(accountNavItem.label, accountNavItem.icon, [
+		["Preferences", "/account/preferences"],
+		["CLI tokens", "/account/cli-tokens"],
+		["On call", "/account/oncall"],
+	]);
+	const settings: [string, RouteLocationRaw][] = [];
 	if (authStore.canEdit) {
 		settings.push(
 			["Ignore list", "/settings/ignored"],
 			["Backports", "/settings/backports"],
 			["Sites", "/settings/sites"],
+			["On call", "/settings/oncall"],
 		);
 	}
 	if (authStore.canAdmin) {
 		settings.push(
 			["Users", "/settings/users"],
 			["Agent tokens", "/settings/agent-tokens"],
+			["Simulate paging", "/settings/paging"],
 		);
 	}
 	sub(settingsNavItem.label, settingsNavItem.icon, settings);

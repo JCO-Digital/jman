@@ -96,7 +96,7 @@ function deny() {
 				</p>
 				<p class="sub-text text-muted">
 					It gets your access level, and keeps it until you revoke it
-					under Settings → CLI Tokens or it goes unused for 90 days.
+					under Account → CLI Tokens or it goes unused for 90 days.
 					Only approve if you just ran <code>jman login</code>.
 				</p>
 

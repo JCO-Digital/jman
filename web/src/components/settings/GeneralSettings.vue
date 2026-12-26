@@ -6,7 +6,7 @@ const settingsStore = useSettingsStore();
 
 <template>
 	<section class="card">
-		<h2>Application Settings</h2>
+		<h2>Preferences</h2>
 		<div class="content mt-4">
 			<div class="form-group max-w-320">
 				<label for="monitor-refresh-interval"

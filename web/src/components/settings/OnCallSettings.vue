@@ -9,6 +9,7 @@ import {
 	useOnCall,
 } from "../../composables/useOnCall";
 import LoadingSpinner from "../LoadingSpinner.vue";
+import OnCallSchedule from "./OnCallSchedule.vue";
 import type {
 	OnCallOverride,
 	OnCallRotation,
@@ -16,65 +17,15 @@ import type {
 	PagingStep,
 } from "../../types";
 
-// Settings → On Call (docs/paging.md): who is on call, your phone
-// number, overrides (edit), and the rotation and escalation policy
-// (admin).
+// Settings → On Call (docs/paging.md): who is on call, overrides
+// (edit), and the rotation and escalation policy (admin edits, editors
+// see them). Your own phone number is in Account → On Call.
 const authStore = useAuthStore();
 const toast = useToastStore();
 const { confirm } = useConfirm();
 const { state, loading, error, load, displayName } = useOnCall();
 
 onMounted(load);
-
-// ─── My phone number ─────────────────────────────────────────────────────────
-
-const phone = ref("");
-const phoneSaving = ref(false);
-const testCalling = ref(false);
-
-watch(
-	() => state.value?.my_phone,
-	(v) => (phone.value = v ?? ""),
-);
-
-async function savePhone() {
-	phoneSaving.value = true;
-	try {
-		const res = await pagingApi<{ phone: string }>("PUT", "/oncall/phone", {
-			phone: phone.value,
-		});
-		phone.value = res.phone;
-		toast.addToast(
-			res.phone ? "Phone number saved" : "Phone number removed",
-			"success",
-		);
-		await load();
-	} catch (e: any) {
-		toast.addToast(e.message || "Failed to save the phone number", "error");
-	} finally {
-		phoneSaving.value = false;
-	}
-}
-
-async function testCall() {
-	testCalling.value = true;
-	try {
-		const res = await pagingApi<{ provider: string }>(
-			"POST",
-			"/oncall/test-call",
-		);
-		toast.addToast(
-			res.provider === "fake"
-				? "Test call logged (no calling provider is configured)"
-				: "Calling you now",
-			"success",
-		);
-	} catch (e: any) {
-		toast.addToast(e.message || "The test call failed", "error");
-	} finally {
-		testCalling.value = false;
-	}
-}
 
 // ─── Overrides ───────────────────────────────────────────────────────────────
 
@@ -215,109 +166,7 @@ async function savePolicy() {
 		<div v-else-if="error" class="feedback error">{{ error }}</div>
 
 		<template v-else-if="state">
-			<section class="card">
-				<h2>On Call Now</h2>
-				<p class="font-medium text-main">
-					{{ displayName(state.now.oncall) }}
-					<span
-						v-if="state.now.override"
-						class="status-badge info badge-sm"
-						>override</span
-					>
-				</p>
-				<p class="sub-text">
-					Backup: {{ displayName(state.now.backup) }}
-				</p>
-				<p class="help-text mt-2">
-					Paging runs in <strong>simulation</strong>: real alerts
-					still page through PagerDuty, and only alerts simulated by
-					an admin call people from this rotation. Calls go through
-					<strong>{{ state.provider }}</strong
-					>.
-				</p>
-			</section>
-
-			<section class="card">
-				<h2>My Phone Number</h2>
-				<p class="sub-text mb-4">
-					Paging calls this number when you're on call, and reads the
-					alert aloud. Press 1 on the call to acknowledge.
-				</p>
-				<div class="form-group max-w-320">
-					<label for="oncall-phone">Phone number</label>
-					<input
-						id="oncall-phone"
-						v-model="phone"
-						type="tel"
-						placeholder="+358401234567"
-						autocomplete="tel"
-					/>
-					<p class="help-text">
-						International form, starting with + and the country
-						code.
-					</p>
-				</div>
-				<div class="flex-row gap-2">
-					<button
-						class="btn btn-primary"
-						:disabled="phoneSaving"
-						@click="savePhone"
-					>
-						{{ phoneSaving ? "Saving..." : "Save" }}
-					</button>
-					<button
-						class="btn btn-outline"
-						:disabled="testCalling || !state.my_phone"
-						@click="testCall"
-					>
-						{{ testCalling ? "Calling..." : "Test call me" }}
-					</button>
-				</div>
-			</section>
-
-			<section class="card">
-				<h2>Schedule</h2>
-				<div v-if="state.shifts.length" class="table-container">
-					<table class="data-table">
-						<thead>
-							<tr>
-								<th>From</th>
-								<th>Until</th>
-								<th>On call</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr
-								v-for="s in state.shifts"
-								:key="s.start + s.username"
-							>
-								<td>{{ formatDateTime(s.start) }}</td>
-								<td>{{ formatDateTime(s.end) }}</td>
-								<td>
-									{{ displayName(s.username) }}
-									<span
-										v-if="s.override"
-										class="status-badge info badge-sm"
-										>override</span
-									>
-									<span
-										v-if="
-											s.username &&
-											!state.users.find(
-												(u) =>
-													u.username === s.username,
-											)?.has_phone
-										"
-										class="status-badge warning badge-sm"
-										>no phone</span
-									>
-								</td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
-				<p v-else class="text-muted">Nobody is in the rotation.</p>
-			</section>
+			<OnCallSchedule :state="state" :display-name="displayName" />
 
 			<section class="card">
 				<h2>Overrides</h2>
