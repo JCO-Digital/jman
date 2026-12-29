@@ -262,6 +262,7 @@ func collectAndReport(ctx context.Context, client *Client, cfg Config, version s
 		} else {
 			siteReport.TrafficHourly = hourly
 			siteReport.TrafficDaily = daily
+			siteReport.LastProbeSeenAt = logState.ProbeSeen()
 			pendingLogStates[site.SiteID] = logState
 			remainingTrafficBudget -= len(hourly) + len(daily)
 			if remainingTrafficBudget < 0 {

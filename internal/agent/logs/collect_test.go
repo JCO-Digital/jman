@@ -371,3 +371,63 @@ func TestCollect_PartialTrailingLineNotConsumed(t *testing.T) {
 		t.Errorf("offset = %d, want %d (partial trailing line must not be consumed)", state.Offset, len(line1))
 	}
 }
+
+func TestCollect_ProbeSeen(t *testing.T) {
+	const visitor = `1.2.3.4 - - [17/Aug/2026:10:00:01 +0000] "GET / HTTP/2.0" 200 10 "-" "Mozilla/5.0"` + "\n"
+	probe := func(ts string) string {
+		return `5.6.7.8 - - [` + ts + `] "GET /?jman_cache_bypass=1 HTTP/2.0" 200 10 "-" "jman/1.0 (WordPress Management Tool)"` + "\n"
+	}
+	now := time.Date(2026, 8, 17, 10, 30, 0, 0, time.UTC)
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "access.log")
+	state := &FileState{ProcessedRotated: map[string]bool{}}
+	collect := func(s *FileState, budget int) *string {
+		t.Helper()
+		if _, _, _, err := Collect(dir, s, now, budget, ""); err != nil {
+			t.Fatalf("Collect() error = %v", err)
+		}
+		return s.ProbeSeen()
+	}
+
+	if got := collect(state, math.MaxInt); got != nil {
+		t.Errorf("no live log: got %q, want nil", *got)
+	}
+
+	if err := os.WriteFile(logPath, []byte(visitor), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if got := collect(state, math.MaxInt); got == nil || *got != "" {
+		t.Errorf("no probe in the log: got %v, want an empty time", got)
+	}
+
+	// The rotated log, read after the live one, holds an older probe.
+	writeGzip(t, filepath.Join(dir, "access.log-20260816.gz"), probe("16/Aug/2026:10:00:00 +0000"))
+	if err := os.WriteFile(logPath, []byte(visitor+probe("17/Aug/2026:13:05:00 +0300")), 0644); err != nil {
+		t.Fatal(err)
+	}
+	const want = "2026-08-17T10:05:00Z"
+	if got := collect(state, math.MaxInt); got == nil || *got != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+
+	// The time survives saving, and is reported again with no new lines.
+	const siteID = "0190a0a0-0000-7000-8000-000000000001"
+	stateDir := t.TempDir()
+	if err := SaveState(stateDir, siteID, state); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadState(stateDir, siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := loaded.ProbeSeen(); got != nil {
+		t.Errorf("before reading the log: got %q, want nil", *got)
+	}
+	if got := collect(loaded, math.MaxInt); got == nil || *got != want {
+		t.Errorf("after reload: got %v, want %s", got, want)
+	}
+
+	if got := collect(&FileState{ProcessedRotated: map[string]bool{}}, 0); got != nil {
+		t.Errorf("budget used up: got %q, want nil", *got)
+	}
+}

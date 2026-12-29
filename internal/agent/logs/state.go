@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"time"
 
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/utils"
@@ -35,6 +36,35 @@ type FileState struct {
 	Offset           int64            `json:"offset"`
 	ProcessedRotated map[string]bool  `json:"processed_rotated,omitempty"`
 	Pending          *HourAccumulator `json:"pending,omitempty"`
+	// LastProbeSeenAt is when the newest of jman's own requests (see
+	// IsInternalTraffic) found in the site's logs was made; zero if none
+	// was found yet.
+	LastProbeSeenAt time.Time `json:"last_probe_seen_at,omitzero"`
+	// liveLogRead is set when this cycle read the live log to its end.
+	liveLogRead bool
+}
+
+// ProbeSeen returns what to report as the site's last seen probe: the time
+// of the newest one (RFC3339, UTC), or "" if the logs hold none. It returns
+// nil when this cycle didn't read the live log to its end (there is none,
+// or the report budget ran out), as a newer probe could then be missing.
+func (s *FileState) ProbeSeen() *string {
+	if !s.liveLogRead {
+		return nil
+	}
+	seen := ""
+	if !s.LastProbeSeenAt.IsZero() {
+		seen = s.LastProbeSeenAt.UTC().Format(time.RFC3339)
+	}
+	return &seen
+}
+
+// noteProbe records one of jman's own requests. Rotated logs are read after
+// the live one, so an older request never replaces a newer one.
+func (s *FileState) noteProbe(t time.Time) {
+	if t.After(s.LastProbeSeenAt) {
+		s.LastProbeSeenAt = t.UTC()
+	}
 }
 
 // HourAccumulator collects traffic for one period across multiple

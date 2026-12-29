@@ -51,7 +51,8 @@ Built from the authoritative `sites` table, enriched with SpinupWP cache details
   // SpinupWP-only detail fields (https, nginx, backups, page_cache, database, basic_auth,
   // additional_domains, public_folder, user_auth, wp_*_update(s), created_at) are present only
   // when provider == "spinupwp" (omitted otherwise).
-  "disk_usage": { … }, "wp_flags": { … }, "last_update": { … }, "wp_core": { … }
+  "disk_usage": { … }, "wp_flags": { … }, "last_update": { … }, "wp_core": { … },
+  "probe_seen": { … }            // jman's own requests in the site's access log, see probe-seen.md
 }
 ```
 

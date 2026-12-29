@@ -116,6 +116,24 @@ func applyAgentWPEnvironment(site models.ManagedSite, environments map[string]st
 	}
 }
 
+// applyAgentProbeSeen stores when jman's own requests last showed up in a
+// site's access log, "" if never. A time that isn't valid, or is in the
+// future, is dropped.
+func applyAgentProbeSeen(siteID, reported string, checkedAt time.Time) {
+	var lastSeen *time.Time
+	if reported != "" {
+		t, err := time.Parse(time.RFC3339, reported)
+		if err != nil || t.After(time.Now().Add(5*time.Minute)) {
+			verb.LogPrintf(verb.Normal, "Ignoring invalid last_probe_seen_at %q for site %s", reported, siteID)
+			return
+		}
+		lastSeen = &t
+	}
+	if err := db.RecordSiteProbeSeen(siteID, lastSeen, checkedAt); err != nil {
+		verb.LogPrintf(verb.Normal, "%v", err)
+	}
+}
+
 // maxAgentPlugins bounds the plugin list an agent may report for one site.
 const maxAgentPlugins = 2000
 
@@ -272,6 +290,10 @@ func AgentReportHandler(w http.ResponseWriter, r *http.Request) {
 				}
 				applyAgentWPEnvironment(sitesByID[siteReport.SiteID], environments, siteReport)
 			}
+		}
+
+		if siteReport.LastProbeSeenAt != nil {
+			applyAgentProbeSeen(siteReport.SiteID, *siteReport.LastProbeSeenAt, measuredAt)
 		}
 
 		if siteReport.WPData != nil {
