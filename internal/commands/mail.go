@@ -114,6 +114,31 @@ Add the domains each provider has to see which sender domains are missing there.
 	},
 }
 
+var mailCheckCmd = &cobra.Command{
+	Use:   "check",
+	Short: "List sites whose mail doesn't go through the mail router as it should.",
+	Long:  `Compares the mail router's sites with jman and with what the latest read of each site found. jman-api does this every morning, after reading the sites again, and posts problems to Slack. After fixing a site, run "jman mail read" on it first.`,
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c, err := apiClient()
+		if err != nil {
+			return err
+		}
+		var problems []models.SiteMailProblem
+		if err := c.Get(cmd.Context(), "/mail-check", &problems); err != nil {
+			return err
+		}
+		if len(problems) == 0 {
+			fmt.Println("No problems found.")
+			return nil
+		}
+		for _, p := range problems {
+			fmt.Printf("%s: %s\n", p.Name, strings.Join(p.Problems, "; "))
+		}
+		return nil
+	},
+}
+
 var mailProvisionCmd = &cobra.Command{
 	Use:   "provision <target>",
 	Short: "Move target sites' mail to the mail router.",
@@ -315,6 +340,6 @@ func init() {
 	mailProvisionCmd.Flags().BoolVar(&mailDryRun, "dry-run", false, "only show what would be done")
 	mailProvisionCmd.Flags().StringVar(&mailTestTo, "test-to", "", "who gets the test mail (default: jman-api's viestiTestAddress)")
 	mailProvisionCmd.Flags().StringVar(&mailFrom, "from", "", "the site's default sender address, instead of the one found on it (one site only)")
-	mailCmd.AddCommand(mailReadCmd, mailListCmd, mailProvisionCmd, mailRollbackCmd)
+	mailCmd.AddCommand(mailReadCmd, mailListCmd, mailCheckCmd, mailProvisionCmd, mailRollbackCmd)
 	rootCmd.AddCommand(mailCmd)
 }

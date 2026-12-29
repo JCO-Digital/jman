@@ -72,6 +72,14 @@ $read_blog = function () use ($wpdb, $constant, $network, $folder) {
 		$sender('mailgun', $from, $name ? $name : (isset($options['from-name']) ? $options['from-name'] : ''));
 	}
 
+	if (in_array('jcore-viesti', $active, true)) {
+		$options = (array) get_site_option('jcore_viesti_settings', array());
+		$blog['viesti'] = array(
+			'enabled' => !empty($options['enabled']),
+			'has_key' => (bool) $constant('JCORE_VIESTI_KEY') || !empty($options['key']),
+		);
+	}
+
 	foreach (array('wp-mail-smtp', 'wp-mail-smtp-pro') as $slug) {
 		if (in_array($slug, $active, true)) {
 			$options = (array) get_option('wp_mail_smtp', array());

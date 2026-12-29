@@ -29,6 +29,15 @@ type SiteMailBlog struct {
 	Mailers []SiteMailer     `json:"mailers"`
 	Senders []SiteMailSender `json:"senders"`
 	Errors  []string         `json:"errors,omitempty"`
+	// Viesti is set when jcore-viesti, the mail router's plugin, is active.
+	Viesti *SiteMailViesti `json:"viesti,omitempty"`
+}
+
+// SiteMailViesti is the state of jcore-viesti on a site. Enabled means it
+// sends the site's mail; otherwise it's in standby.
+type SiteMailViesti struct {
+	Enabled bool `json:"enabled"`
+	HasKey  bool `json:"has_key"`
 }
 
 // SiteMailer is a mail plugin's settings. Keys are never read, only whether
@@ -275,4 +284,12 @@ type SiteMailEntry struct {
 	TwoFactorPlugins []string `json:"two_factor_plugins,omitempty"`
 	SenderDomains    []string `json:"sender_domains,omitempty"`
 	Notes            []string `json:"notes,omitempty"`
+}
+
+// SiteMailProblem is a site whose mail doesn't go through the mail router as
+// it should (docs/mail-provisioning.md, "The daily check").
+type SiteMailProblem struct {
+	SiteID   string   `json:"site_id"`
+	Name     string   `json:"name"`
+	Problems []string `json:"problems"`
 }
