@@ -192,6 +192,9 @@ function what(job: UpdateJob): string {
 			? `${job.payload.plugin} from ZIP`
 			: `Install ${job.payload.source}`;
 	}
+	if (job.kind === "mail_inventory") {
+		return "Read the mail setup";
+	}
 	if (job.kind === "mu_install") {
 		return `Mu-plugin ${job.payload.file}`;
 	}

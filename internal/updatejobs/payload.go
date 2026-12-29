@@ -29,6 +29,8 @@ func checkPayload(job models.UpdateJob) error {
 		_, err = models.DecodePayload[models.FileModsPayload](job)
 	case job.Kind == models.UpdateJobKindWPEnvironment:
 		_, err = models.DecodePayload[models.WPEnvironmentPayload](job)
+	case job.Kind == models.UpdateJobKindMailInventory:
+		// Has no payload.
 	default:
 		_, err = models.DecodePayload[models.PluginsPayload](job)
 	}

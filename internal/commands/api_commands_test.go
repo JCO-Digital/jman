@@ -193,6 +193,21 @@ func (f *fakeJmanAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		_ = json.NewEncoder(w).Encode(map[string]any{"jobs": []models.UpdateJob{job}})
 
+	case r.Method == http.MethodPost && path == "/mail-inventory":
+		var body struct {
+			Sites []string `json:"sites"`
+		}
+		_ = json.Unmarshal([]byte(f.record(r)), &body)
+		job := models.NewUpdateJob(models.UpdateJobKindMailInventory, body.Sites[0], struct{}{})
+		f.mu.Lock()
+		job.ID = f.next
+		f.next++
+		job.Status = models.UpdateJobQueued
+		f.jobs[job.ID] = job
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(map[string]any{"jobs": []models.UpdateJob{job}})
+
 	case r.Method == http.MethodGet && path == sitePath+"/plugins/live":
 		f.record(r)
 		_ = json.NewEncoder(w).Encode([]models.WPPlugin{{SiteID: testSiteID, Name: "live-only", Status: "active", Version: "1.0"}})
@@ -238,6 +253,8 @@ func (f *fakeJmanAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			job.Results = []models.UpdateResult{{Name: "user", Status: models.UpdateDone}}
 		case models.UpdateJobKindFileMods:
 			job.Results = []models.UpdateResult{{Name: "DISALLOW_FILE_MODS", Status: models.UpdateDone}}
+		case models.UpdateJobKindMailInventory:
+			job.Results = []models.UpdateResult{{Name: "Mail setup", Status: models.UpdateDone}}
 		default:
 			job.Results = []models.UpdateResult{{Name: payload.Plugins[0].Name, Status: models.UpdateDone}}
 		}

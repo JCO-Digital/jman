@@ -286,6 +286,12 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 				...describeWPEnvironment(job, site),
 			};
 		}
+		if (job.kind === "mail_inventory") {
+			return {
+				title: `Mail setup · ${site}`,
+				...describeMailInventory(job, site),
+			};
+		}
 		if (job.kind === "core") {
 			return {
 				title: `WordPress core · ${site}`,
@@ -519,6 +525,35 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 		}
 		return {
 			message: `WP_ENVIRONMENT_TYPE set to ${type} on ${siteName}.`,
+			type: "success",
+		};
+	}
+
+	function describeMailInventory(
+		job: UpdateJob,
+		siteName: string,
+	): { message: string; type: NotificationType } {
+		switch (job.status) {
+			case "queued":
+				return {
+					message: `Queued: reading the mail setup of ${siteName}.`,
+					type: "running",
+				};
+			case "running":
+				return {
+					message: `Reading the mail setup of ${siteName}…`,
+					type: "running",
+				};
+		}
+		const r = job.results[0];
+		if (job.status !== "done" || r?.status === "failed") {
+			return {
+				message: `Failed to read the mail setup of ${siteName}: ${truncate(r?.error || job.error || "Unknown error")}`,
+				type: "error",
+			};
+		}
+		return {
+			message: `Read the mail setup of ${siteName}.`,
 			type: "success",
 		};
 	}

@@ -34,6 +34,9 @@ const (
 	// UpdateJobKindWPEnvironment sets WP_ENVIRONMENT_TYPE in the site's
 	// wp-config.php.
 	UpdateJobKindWPEnvironment = "wp_environment"
+	// UpdateJobKindMailInventory reads how the site sends mail. It has no
+	// payload and changes nothing.
+	UpdateJobKindMailInventory = "mail_inventory"
 )
 
 // IsPluginActionKind reports whether kind is one of the plugin management
@@ -143,8 +146,9 @@ const (
 // installing one plugin (Kind "install"), creating or deleting a
 // WordPress user, writing a file into mu-plugins (Kind "mu_install"), or
 // setting DISALLOW_FILE_MODS (Kind "file_mods") or WP_ENVIRONMENT_TYPE
-// (Kind "wp_environment"). What to change is in Payload, whose type depends on Kind
-// (see the *Payload types).
+// (Kind "wp_environment"). Kind "mail_inventory" only reads the site. What
+// to change is in Payload, whose type depends on Kind (see the *Payload
+// types).
 type UpdateJob struct {
 	ID      int64           `json:"id"`
 	Kind    string          `json:"kind"`

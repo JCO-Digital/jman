@@ -114,6 +114,8 @@ The values go in headers because a `304` has no body, and because headers stay r
 | `alias` | Cache + `db.ListManagedSites` | Mirror |
 | `wp` | SSH using cached site data | Unchanged, with SSH details from the mirror |
 | `mods` | SSH | `POST /api/file-mods`, one `file_mods` job per site |
+| `mail read` | – | `POST /api/mail-inventory`, one `mail_inventory` job per site |
+| `mail list` | – | `GET /api/mail-inventory` |
 | `setup mu` / `setup compat` | SSH, plus `db.GetSitesWithPlugin` | `POST /api/mu-plugins`, with the plugin lookup from the mirror |
 | `plugin list` | SSH | Mirror. `--live`: `GET /api/sites/{id}/plugins/live` |
 | `user list` | SSH | Mirror. `--live`: `GET /api/sites/{id}/users/live` |

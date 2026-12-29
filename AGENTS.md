@@ -34,6 +34,7 @@
 - Executes commands across multiple sites (bulk operations); plugin and core changes run as `jman-api` jobs, queued by priority with servers taking turns and a per-server limit, and plugin updates queued back to back on a site run together (`docs/update-queue.md`).
 - Manages plugins, WordPress core updates, and admin users.
 - Generates WP-CLI and SSH alias files.
+- Reads how sites send mail (`jman mail`), to prepare their move to the central mail router (`docs/mail-inventory.md`).
 - Links staging, development and archived sites to their production site and gives production sites a tier; tiers are configured with stable numeric ids that code compares. Sets each WordPress site's `WP_ENVIRONMENT_TYPE` from its environment: jman-agent reports the value and a `wp_environment` SSH job changes it (`docs/site-environments-tiers.md`).
 
 ### 2. Monitoring & Vulnerability Tracking

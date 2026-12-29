@@ -528,6 +528,28 @@ At most 1000 sites per request. Returns `202 Accepted` with `{ "jobs": [ { "id":
 
 ---
 
+### Mail Inventory
+
+How WordPress sites send mail, to prepare their move to the mail router (see `docs/mail-inventory.md`).
+
+`GET /mail-inventory` (Protected: `basic`)
+
+Lists every live WordPress site, read or not: `site_id`, `domain`, `server_name`, `environment`, `can_wp_cli`, `mail` (what the latest successful read found, or `null`), `read_at`, `error` (why the latest read failed), and the summary `mail_plugins`, `two_factor_plugins`, `sender_domains` and `notes`.
+
+`POST /mail-inventory` (Protected: `execute`)
+
+Queues one `mail_inventory` job per site, which reads the site over WP-CLI and changes nothing on it.
+
+```json
+{ "sites": ["<site uuid>", "…"] }
+```
+
+At most 1000 sites per request. Returns `202 Accepted` with `{ "jobs": [ … ] }`. One site is read at high priority, several at low. The jobs write no ledger entry.
+
+- `400`: invalid sites.
+
+---
+
 ### Plugin Updates from a ZIP
 
 For plugins that don't update through WordPress (some paid plugins), a plugin ZIP can be installed over the plugin on many sites. It takes two calls: stage the ZIP, then queue the update.
