@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.67.0 (2026-12-29)
+
+#### Features
+
+- agent: report when our own probes last reached a site's server (be14468)
+- mail: daily check of the sites on the mail router (d11d52e)
+
 ## 7.66.0 (2026-12-29)
 
 #### Features
