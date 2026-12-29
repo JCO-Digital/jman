@@ -97,7 +97,7 @@ func Collect(logsDir string, state *FileState, now time.Time, maxFinalized int, 
 			hasMore = true
 			break
 		}
-		if err := processRotatedFile(filepath.Join(logsDir, name), &finalized, &finalizedDaily, cutoffDay, siteDomain); err != nil {
+		if err := processRotatedFile(filepath.Join(logsDir, name), state, &finalized, &finalizedDaily, cutoffDay, siteDomain); err != nil {
 			verb.LogPrintf(verb.Normal, "Failed to process rotated log %s: %v", name, err)
 			continue // leave unmarked; retry next cycle
 		}
@@ -112,7 +112,7 @@ func Collect(logsDir string, state *FileState, now time.Time, maxFinalized int, 
 // necessarily already closed and is finalized immediately — as individual
 // hourly entries if the day falls within hourlyRetentionWindow, or as a
 // single daily entry (see FinalizeDaily) if it's older.
-func processRotatedFile(path string, finalized *[]models.TrafficHourlyEntry, finalizedDaily *[]models.TrafficDailyEntry, cutoffDay time.Time, siteDomain string) error {
+func processRotatedFile(path string, state *FileState, finalized *[]models.TrafficHourlyEntry, finalizedDaily *[]models.TrafficDailyEntry, cutoffDay time.Time, siteDomain string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -130,7 +130,7 @@ func processRotatedFile(path string, finalized *[]models.TrafficHourlyEntry, fin
 	scanner := bufio.NewScanner(gz)
 	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 	for scanner.Scan() {
-		accumulateLine(scanner.Text(), hourBuckets, dayBuckets, cutoffDay, siteDomain)
+		accumulateLine(scanner.Text(), state, hourBuckets, dayBuckets, cutoffDay, siteDomain)
 	}
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("error reading gzip content: %w", err)
@@ -150,9 +150,13 @@ func processRotatedFile(path string, finalized *[]models.TrafficHourlyEntry, fin
 // (see hourlyRetentionWindow). Only used for rotated (already-closed) files
 // — the live file is always "today" and always uses hourBuckets via
 // processLiveLine instead.
-func accumulateLine(line string, hourBuckets, dayBuckets map[string]*HourAccumulator, cutoffDay time.Time, siteDomain string) {
+func accumulateLine(line string, state *FileState, hourBuckets, dayBuckets map[string]*HourAccumulator, cutoffDay time.Time, siteDomain string) {
 	entry, err := ParseLine(line)
-	if err != nil || IsInternalTraffic(entry) {
+	if err != nil {
+		return
+	}
+	if IsInternalTraffic(entry) {
+		state.noteProbe(entry.Time)
 		return
 	}
 	entryTime := entry.Time.UTC()
@@ -228,6 +232,7 @@ func processLiveFile(path string, state *FileState, currentHour time.Time, final
 			offset += int64(len(lineBytes))
 		}
 		if readErr != nil {
+			state.liveLogRead = readErr == io.EOF
 			break // io.EOF (normal), or a partial trailing line left for next cycle
 		}
 	}
@@ -249,7 +254,11 @@ func processLiveFile(path string, state *FileState, currentHour time.Time, final
 
 func processLiveLine(line string, state *FileState, finalized *[]models.TrafficHourlyEntry, siteDomain string) {
 	entry, err := ParseLine(line)
-	if err != nil || IsInternalTraffic(entry) {
+	if err != nil {
+		return
+	}
+	if IsInternalTraffic(entry) {
+		state.noteProbe(entry.Time)
 		return
 	}
 

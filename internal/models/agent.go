@@ -1,5 +1,7 @@
 package models
 
+import "time"
+
 // AgentToken represents a per-server credential used by jman-agent to
 // authenticate to jman-api. The plaintext secret is never stored — only its
 // bcrypt hash — so TokenHash is deliberately omitted from this struct, which
@@ -27,6 +29,20 @@ type AgentToken struct {
 type SiteDiskUsage struct {
 	BytesUsed  int64  `json:"bytes_used"`
 	MeasuredAt string `json:"measured_at"`
+}
+
+// SiteProbeSeen tells whether jman's own requests to a site, mainly its
+// uptime checks, reach the server jman has it on. They go through public
+// DNS, so a site that answers them while none show up in its access log is
+// probably hosted somewhere else (see docs/probe-seen.md).
+type SiteProbeSeen struct {
+	// LastSeenAt is when the newest request found in the site's access log
+	// was made; nil if none has been found.
+	LastSeenAt *time.Time `json:"last_seen_at"`
+	// FirstCheckedAt and CheckedAt are the first and latest time
+	// jman-agent reported having looked.
+	FirstCheckedAt time.Time `json:"first_checked_at"`
+	CheckedAt      time.Time `json:"checked_at"`
 }
 
 // SiteWpFlags holds the current WordPress configuration flags jman-agent
@@ -199,6 +215,11 @@ type AgentReportSite struct {
 	WPData        *AgentWPData         `json:"wp_data,omitempty"`
 	TrafficHourly []TrafficHourlyEntry `json:"traffic_hourly,omitempty"`
 	TrafficDaily  []TrafficDailyEntry  `json:"traffic_daily,omitempty"`
+	// LastProbeSeenAt is when jman's newest own request in the site's
+	// access logs was made (RFC3339, UTC), "" if they hold none. It's left
+	// out when the agent didn't read the live log to its end this cycle,
+	// and by older agents.
+	LastProbeSeenAt *string `json:"last_probe_seen_at,omitempty"`
 	// Scan is set on cycles where the agent scanned the site's files
 	// (about every ScanIntervalMinutes).
 	Scan *AgentScan `json:"scan,omitempty"`

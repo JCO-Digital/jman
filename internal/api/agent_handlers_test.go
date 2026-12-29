@@ -343,3 +343,66 @@ func TestSetSiteEnvironment_QueuesWPEnvironment(t *testing.T) {
 		t.Errorf("%d jobs after setting the same environment again", n)
 	}
 }
+
+func TestAgentReportHandler_ProbeSeen(t *testing.T) {
+	setupAgentTest(t)
+	seedAgentSites(t, agentSite{301, 5, "probed.example.com", "deployed", false})
+	siteID := utils.SpinupWPSiteUUID(301)
+
+	start := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	report := func(at time.Time, seen *string) {
+		t.Helper()
+		body, err := json.Marshal(models.AgentReport{
+			CollectedAt: at.Format(time.RFC3339),
+			Sites:       []models.AgentReportSite{{SiteID: siteID, LastProbeSeenAt: seen}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest("POST", "/api/agent/report", bytes.NewReader(body))
+		req = req.WithContext(contextWithAgentClaims(context.Background(), &AgentClaims{TokenID: 1, ServerID: utils.SpinupWPServerUUID(5)}))
+		w := httptest.NewRecorder()
+		AgentReportHandler(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("report: got %d: %s", w.Code, w.Body.String())
+		}
+	}
+	check := func(step string, wantSeen *time.Time, wantChecked time.Time) {
+		t.Helper()
+		sites, err := loadAPISites()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(sites) != 1 || sites[0].ProbeSeen == nil {
+			t.Fatalf("%s: no probe_seen in %+v", step, sites)
+		}
+		got := sites[0].ProbeSeen
+		if (got.LastSeenAt == nil) != (wantSeen == nil) || (wantSeen != nil && !got.LastSeenAt.Equal(*wantSeen)) {
+			t.Errorf("%s: LastSeenAt = %v, want %v", step, got.LastSeenAt, wantSeen)
+		}
+		if !got.FirstCheckedAt.Equal(start) || !got.CheckedAt.Equal(wantChecked) {
+			t.Errorf("%s: checked %v to %v, want %v to %v", step, got.FirstCheckedAt, got.CheckedAt, start, wantChecked)
+		}
+	}
+	str := func(s string) *string { return &s }
+
+	report(start, nil)
+	if all, err := db.GetAllSiteProbeSeen(); err != nil || len(all) != 0 {
+		t.Fatalf("a report without the field stored %v (err %v)", all, err)
+	}
+
+	report(start, str(""))
+	check("never seen", nil, start)
+
+	seen, second := start.Add(8*time.Minute), start.Add(10*time.Minute)
+	report(second, str(seen.Format(time.RFC3339)))
+	check("seen", &seen, second)
+
+	// An agent that lost its state doesn't erase the time.
+	third := start.Add(20 * time.Minute)
+	report(third, str(""))
+	check("state lost", &seen, third)
+
+	report(start.Add(30*time.Minute), str(time.Now().Add(time.Hour).UTC().Format(time.RFC3339)))
+	check("future time", &seen, third)
+}

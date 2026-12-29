@@ -964,6 +964,18 @@ func initAPISchema() error {
 			},
 		},
 		{
+			// site_probe_seen holds when jman's own requests last showed up
+			// in each site's access log (last_seen_at, NULL if never), and
+			// when jman-agent first and last looked.
+			Name: "site_probe_seen",
+			Columns: map[string]string{
+				"site_id":          "TEXT PRIMARY KEY",
+				"last_seen_at":     "DATETIME",
+				"first_checked_at": "DATETIME NOT NULL",
+				"checked_at":       "DATETIME NOT NULL",
+			},
+		},
+		{
 			// site_mail holds how each site sends mail, from its latest
 			// mail_inventory job that worked (data_json, read_at), and the
 			// error if the one after it failed.

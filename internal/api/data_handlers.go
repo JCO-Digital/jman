@@ -210,6 +210,9 @@ type apiSite struct {
 	// AgentWP is jman-agent's WordPress data collection for the site, if
 	// it has attempted one.
 	AgentWP *apiAgentWPStatus `json:"agent_wp,omitempty"`
+	// ProbeSeen tells whether jman's own requests reach the site's server,
+	// if jman-agent has reported it.
+	ProbeSeen *models.SiteProbeSeen `json:"probe_seen,omitempty"`
 }
 
 // apiAgentWPStatus is jman-agent's WordPress data collection state of a
@@ -351,6 +354,10 @@ func loadAPISites() ([]apiSite, error) {
 	if err != nil {
 		return nil, fmt.Errorf("agent collection status: %w", err)
 	}
+	probesSeen, err := db.GetAllSiteProbeSeen()
+	if err != nil {
+		return nil, fmt.Errorf("probes seen: %w", err)
+	}
 	productionLinks, err := db.GetAllSiteProductionLinks()
 	if err != nil {
 		return nil, fmt.Errorf("site links: %w", err)
@@ -400,6 +407,9 @@ func loadAPISites() ([]apiSite, error) {
 		}
 		if core, ok := coreBySiteID[id]; ok {
 			sites[i].WPCore = &core
+		}
+		if seen, ok := probesSeen[id]; ok {
+			sites[i].ProbeSeen = &seen
 		}
 		sites[i].UpdateLocks = locksBySiteID[id]
 		if st, ok := agentWP[id]; ok {

@@ -28,7 +28,8 @@ func IsBotUserAgent(ua string) bool {
 // traffic (jman-api's uptime checks) rather than a real visitor or a
 // third-party bot — these would otherwise inflate every site's traffic
 // counts by however often jman pings it. Excluded entirely from
-// both human and bot counts.
+// both human and bot counts; only the time of the newest one is kept (see
+// FileState.LastProbeSeenAt).
 func IsInternalTraffic(e Entry) bool {
 	if strings.HasPrefix(strings.ToLower(e.UserAgent), "jman/") {
 		return true
