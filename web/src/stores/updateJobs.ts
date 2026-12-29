@@ -286,6 +286,18 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 				...describeWPEnvironment(job, site),
 			};
 		}
+		if (job.kind === "mail_inventory") {
+			return {
+				title: `Mail setup · ${site}`,
+				...describeMailInventory(job, site),
+			};
+		}
+		if (job.kind === "mail_provision") {
+			return {
+				title: `Mail router · ${site}`,
+				...describeMailProvision(job, site),
+			};
+		}
 		if (job.kind === "core") {
 			return {
 				title: `WordPress core · ${site}`,
@@ -519,6 +531,66 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 		}
 		return {
 			message: `WP_ENVIRONMENT_TYPE set to ${type} on ${siteName}.`,
+			type: "success",
+		};
+	}
+
+	function describeMailInventory(
+		job: UpdateJob,
+		siteName: string,
+	): { message: string; type: NotificationType } {
+		switch (job.status) {
+			case "queued":
+				return {
+					message: `Queued: reading the mail setup of ${siteName}.`,
+					type: "running",
+				};
+			case "running":
+				return {
+					message: `Reading the mail setup of ${siteName}…`,
+					type: "running",
+				};
+		}
+		const r = job.results[0];
+		if (job.status !== "done" || r?.status === "failed") {
+			return {
+				message: `Failed to read the mail setup of ${siteName}: ${truncate(r?.error || job.error || "Unknown error")}`,
+				type: "error",
+			};
+		}
+		return {
+			message: `Read the mail setup of ${siteName}.`,
+			type: "success",
+		};
+	}
+
+	function describeMailProvision(
+		job: JobOfKind<"mail_provision">,
+		siteName: string,
+	): { message: string; type: NotificationType } {
+		const doing = {
+			check: `checking whether the mail of ${siteName} can move to the router`,
+			switch: `moving the mail of ${siteName} to the router`,
+			rollback: `going back to the old mail plugin on ${siteName}`,
+		}[job.payload.action];
+		switch (job.status) {
+			case "queued":
+				return { message: `Queued: ${doing}.`, type: "running" };
+			case "running":
+				return {
+					message: `${doing.charAt(0).toUpperCase()}${doing.slice(1)}…`,
+					type: "running",
+				};
+		}
+		const r = job.results[0];
+		if (job.status !== "done" || r?.status === "failed") {
+			return {
+				message: `Failed ${doing}: ${truncate(r?.error || job.error || "Unknown error")}`,
+				type: "error",
+			};
+		}
+		return {
+			message: `${siteName}: ${r?.note || "Done"}`,
 			type: "success",
 		};
 	}

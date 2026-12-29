@@ -297,6 +297,10 @@ func RegisterHandlers(mux *http.ServeMux, version string, usersCfg config.UsersC
 	// The bojaco mu-plugin or a bojaco-compat plugin on many sites.
 	mux.Handle("POST /api/mu-plugins", execute(InstallMuPluginHandler))
 	mux.Handle("POST /api/file-mods", execute(FileModsHandler))
+	// How sites send mail, to prepare moving them to the mail router.
+	mux.Handle("GET /api/mail-inventory", basic(MailInventoryHandler))
+	mux.Handle("POST /api/mail-inventory", execute(ReadMailInventoryHandler))
+	mux.Handle("POST /api/mail-provision", execute(MailProvisionHandler))
 	// Updating a plugin from a ZIP on many sites: stage the ZIP, then queue.
 	mux.Handle("GET /api/plugin-zips/sources", execute(PluginZipSourcesHandler))
 	mux.Handle("GET /api/plugin-zips/source-sites", execute(PluginZipSourceSitesHandler))

@@ -146,6 +146,10 @@ func Start(ctx context.Context) error {
 				log.Printf("Update job %d: failed to record interruption: %v", job.ID, err)
 			}
 			writeWPEnvironmentLedger(job, r, interruptedWPEnvironmentReason)
+		case job.Kind == models.UpdateJobKindMailInventory:
+			failMailInventory(job, models.UpdateJobInterrupted, interruptedMailInventoryReason)
+		case job.Kind == models.UpdateJobKindMailProvision:
+			failMailProvision(job, models.UpdateJobInterrupted, interruptedMailProvisionReason)
 		case isPluginManagementJob(job):
 			if err := db.FinishUpdateJob(job.ID, models.UpdateJobInterrupted, nil, nil, interruptedActionReason); err != nil {
 				log.Printf("Update job %d: failed to record interruption: %v", job.ID, err)
@@ -264,6 +268,10 @@ func run(job models.UpdateJob) {
 			failFileMods(job, err.Error())
 		case job.Kind == models.UpdateJobKindWPEnvironment:
 			failWPEnvironment(job, err.Error())
+		case job.Kind == models.UpdateJobKindMailInventory:
+			failMailInventory(job, models.UpdateJobFailed, err.Error())
+		case job.Kind == models.UpdateJobKindMailProvision:
+			failMailProvision(job, models.UpdateJobFailed, err.Error())
 		case isPluginManagementJob(job):
 			results := failAll(actionTargets(job), err.Error())
 			finishAction(job, models.UpdateJobFailed, results, err.Error())
@@ -292,6 +300,11 @@ func run(job models.UpdateJob) {
 		runFileMods(job, *site)
 	case job.Kind == models.UpdateJobKindWPEnvironment:
 		runWPEnvironment(job, *site)
+	case job.Kind == models.UpdateJobKindMailInventory:
+		runMailInventory(job, *site)
+		return
+	case job.Kind == models.UpdateJobKindMailProvision:
+		runMailProvision(job, *site)
 	case job.Kind == models.UpdateJobKindUserCreate:
 		runUserCreate(job, *site)
 		return

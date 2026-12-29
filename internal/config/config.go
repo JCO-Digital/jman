@@ -190,6 +190,15 @@ type AppConfig struct {
 	BojacoSitesURL   string `toml:"bojacoSitesUrl" mapstructure:"bojacoSitesUrl"`
 	BojacoSitesToken string `toml:"bojacoSitesToken" mapstructure:"bojacoSitesToken"`
 
+	// ViestiRouterURL is our mail router, e.g. "https://viesti.jcore.fi",
+	// and ViestiRouterToken a token of its "provision" scope
+	// (`mailctl token add jman --scope provision`). Both are needed to move
+	// sites to it (docs/mail-provisioning.md). ViestiTestAddress gets the
+	// test mail of each move, unless the request names another address.
+	ViestiRouterURL   string `toml:"viestiRouterUrl" mapstructure:"viestiRouterUrl"`
+	ViestiRouterToken string `toml:"viestiRouterToken" mapstructure:"viestiRouterToken"`
+	ViestiTestAddress string `toml:"viestiTestAddress" mapstructure:"viestiTestAddress"`
+
 	// PluginZipURLPrefixes are the URLs jman-api may download plugin ZIPs
 	// from for ZIP updates (POST /api/plugin-zips), as URL prefixes, e.g.
 	// "https://github.com/JCO-Digital/". A prefix ending in a path matches
@@ -431,6 +440,9 @@ func loadConfig() error {
 		"hetznerApiTokens":                  "HETZNERAPITOKENS",
 		"bojacoSitesUrl":                    "BOJACOSITESURL",
 		"bojacoSitesToken":                  "BOJACOSITESTOKEN",
+		"viestiRouterUrl":                   "VIESTIROUTERURL",
+		"viestiRouterToken":                 "VIESTIROUTERTOKEN",
+		"viestiTestAddress":                 "VIESTITESTADDRESS",
 		"pluginZipUrlPrefixes":              "PLUGINZIPURLPREFIXES",
 		"aiEnabled":                         "AIENABLED",
 		"aiZdrConfirmed":                    "AIZDRCONFIRMED",

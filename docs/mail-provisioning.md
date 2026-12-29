@@ -1,0 +1,59 @@
+# Moving sites to the mail router
+
+`jman mail provision` moves a WordPress site from its SMTP2GO or Mailgun
+plugin to our mail router (`viesti-router`). The `jcore-viesti` plugin then
+sends the site's mail, and only the router has provider credentials.
+
+```sh
+jman mail provision <target> --dry-run   # what would be done; changes nothing
+jman mail provision <target>             # do it
+jman mail rollback <target>              # go back to the old plugin
+jman mail list                           # moved sites show "router"
+```
+
+## Setup
+
+jman-api needs a router token that can only create and change jman's own
+sites:
+
+```sh
+mailctl token add jman --scope provision
+```
+
+```toml
+viestiRouterUrl = "https://viesti.jcore.fi"
+viestiRouterToken = "mra_..."
+viestiTestAddress = "someone@jco.fi"   # gets each move's test mail
+```
+
+## What a job does
+
+`internal/updatejobs/mail_provision.go`, one job per site:
+
+1. **Check.** Reads the site's mail setup again and asks the router for its
+   domains. The job stops here, with nothing changed, if
+   - the site has no environment in jman;
+   - it's a multisite network, or a mail plugin other than SMTP2GO or Mailgun
+     is active (move those by hand);
+   - it's a production site and the router doesn't deliver for the domain it
+     sends from. Add it with `mailctl domain route`, or use `--from`.
+2. **Register.** Creates the site in the router under its jman UUID, with its
+   URL, environment, default sender and the sender domains the router delivers
+   for. New sites get the policy `log`. When the job is repeated, a sender,
+   domains or policy changed in the router stay as they are.
+3. **Install** the latest `jcore-viesti`, which starts in standby.
+4. **Connect.** The router gives a one-time code, valid for 15 minutes, that
+   the plugin trades for its key. jman never sees the key, and removes the
+   code from the recorded WP-CLI output.
+5. **Test.** The site sends a mail through the router. Until the provider has
+   accepted it, or the router held it (not a production site), the old plugin
+   keeps sending.
+6. **Switch.** Turns the plugin on, deactivates the old one and checks that
+   nothing else takes the mail. If that fails, the old plugin is activated
+   again.
+
+After 3 failures in a row, the request's remaining sites are skipped. Sites
+stopped by the first step don't count.
+
+The old plugins stay installed, with their settings, for a rollback. jman only
+rolls back sites it moved itself.

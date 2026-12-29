@@ -528,6 +528,45 @@ At most 1000 sites per request. Returns `202 Accepted` with `{ "jobs": [ { "id":
 
 ---
 
+### Mail Inventory
+
+How WordPress sites send mail, to prepare their move to the mail router (see `docs/mail-inventory.md`).
+
+`GET /mail-inventory` (Protected: `basic`)
+
+Lists every live WordPress site, read or not: `site_id`, `domain`, `server_name`, `environment`, `can_wp_cli`, `router` (for sites jman moved to the mail router: the mail plugins it `replaced` and `switched_at`), `mail` (what the latest successful read found, or `null`), `read_at`, `error` (why the latest read failed), and the summary `mail_plugins`, `two_factor_plugins`, `sender_domains` and `notes`.
+
+`POST /mail-inventory` (Protected: `execute`)
+
+Queues one `mail_inventory` job per site, which reads the site over WP-CLI and changes nothing on it.
+
+```json
+{ "sites": ["<site uuid>", "…"] }
+```
+
+At most 1000 sites per request. Returns `202 Accepted` with `{ "jobs": [ … ] }`. One site is read at high priority, several at low. The jobs write no ledger entry.
+
+- `400`: invalid sites.
+
+`POST /mail-provision` (Protected: `execute`)
+
+Queues one `mail_provision` job per site, which moves its mail to the mail router or back (see `docs/mail-provisioning.md`).
+
+```json
+{ "sites": ["<site uuid>", "…"], "action": "switch", "test_to": "me@example.com" }
+```
+
+- `action`: `check` (report what a switch would do, change nothing), `switch` or `rollback`.
+- `test_to`: who gets the test mail of a switch. Default: `viestiTestAddress` in jman-api's config.
+- `from`: the site's default sender address, instead of the one found on it. Only with one site.
+
+At most 1000 sites per request. Returns `202 Accepted` with `{ "jobs": [ … ] }`. Each job has one result: its `note` says what was or would be done, its `error` why not. After 3 failures in a row the request's remaining jobs fail without starting. `switch` and `rollback` write a `config` ledger entry.
+
+- `400`: invalid sites, action or address.
+- `409`: the mail router isn't configured in jman-api.
+
+---
+
 ### Plugin Updates from a ZIP
 
 For plugins that don't update through WordPress (some paid plugins), a plugin ZIP can be installed over the plugin on many sites. It takes two calls: stage the ZIP, then queue the update.

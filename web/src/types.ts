@@ -852,7 +852,9 @@ export type UpdateJobKind =
 	| UserJobKind
 	| "mu_install"
 	| "file_mods"
-	| "wp_environment";
+	| "wp_environment"
+	| "mail_inventory"
+	| "mail_provision";
 
 /** Job kinds that create or delete a WordPress user. */
 export type UserJobKind = "user_create" | "user_delete";
@@ -987,6 +989,14 @@ export interface UserDeleteJobPayload {
 	reassign?: string;
 }
 
+/** Moves a site's mail to the mail router or back; "check" changes nothing. */
+export interface MailProvisionJobPayload {
+	action: "check" | "switch" | "rollback";
+	test_to?: string;
+	from?: string;
+	batch?: string;
+}
+
 /** What a job changes; its type depends on the job's kind. */
 export type UpdateJobPayload =
 	| { kind: "plugins" | PluginActionKind; payload: PluginsJobPayload }
@@ -996,7 +1006,10 @@ export type UpdateJobPayload =
 	| { kind: "user_delete"; payload: UserDeleteJobPayload }
 	| { kind: "mu_install"; payload: MuInstallJobPayload }
 	| { kind: "file_mods"; payload: FileModsJobPayload }
-	| { kind: "wp_environment"; payload: WPEnvironmentJobPayload };
+	| { kind: "wp_environment"; payload: WPEnvironmentJobPayload }
+	/** Only reads how the site sends mail. */
+	| { kind: "mail_inventory"; payload: Record<string, never> }
+	| { kind: "mail_provision"; payload: MailProvisionJobPayload };
 
 /**
  * A background change on one site: `wp plugin update` for one or more

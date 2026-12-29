@@ -964,6 +964,29 @@ func initAPISchema() error {
 			},
 		},
 		{
+			// site_mail holds how each site sends mail, from its latest
+			// mail_inventory job that worked (data_json, read_at), and the
+			// error if the one after it failed.
+			Name: "site_mail",
+			Columns: map[string]string{
+				"site_id":   "TEXT PRIMARY KEY",
+				"data_json": "TEXT",
+				"read_at":   "DATETIME",
+				"error":     "TEXT NOT NULL DEFAULT ''",
+			},
+		},
+		{
+			// site_mail_router lists the sites jman moved to the mail
+			// router, and the mail plugins it deactivated there, for a
+			// rollback.
+			Name: "site_mail_router",
+			Columns: map[string]string{
+				"site_id":       "TEXT PRIMARY KEY",
+				"replaced_json": "TEXT NOT NULL DEFAULT '[]'",
+				"switched_at":   "DATETIME NOT NULL",
+			},
+		},
+		{
 			// site_scans holds the latest file scan jman-agent reported for
 			// each site. fingerprint is the agent's baseline after that
 			// scan, which the next scan's prev_fingerprint must match.
