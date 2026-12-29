@@ -9,6 +9,7 @@ jman mail provision <target> --dry-run   # what would be done; changes nothing
 jman mail provision <target>             # do it
 jman mail rollback <target>              # go back to the old plugin
 jman mail list                           # moved sites show "router"
+jman mail check                          # moved sites with a problem
 ```
 
 ## Setup
@@ -57,3 +58,22 @@ stopped by the first step don't count.
 
 The old plugins stay installed, with their settings, for a rollback. jman only
 rolls back sites it moved itself.
+
+## The daily check
+
+At 06:00 server time jman-api reads the sites on the router again and
+compares them with the router and with jman
+(`internal/updatejobs/mail_check.go`). It posts to `slackChannel` only when
+something is wrong, and repeats it every day until it's fixed:
+
+- jman moved the site, but it isn't in the router, or is disabled there;
+- it has no working key, in the router or on the site;
+- its URL or environment differs from the router's, so its mail may be held;
+- `jcore-viesti` is inactive or in standby, or another mail plugin is active;
+- it couldn't be read;
+- jman registered the site in the router, but no longer has it as a live site.
+
+A site that is registered but not moved, or was rolled back, sends with its
+old plugin and isn't reported. The check changes nothing. It's off when the
+router isn't configured. `jman mail check` shows the same list, using each
+site's latest read.

@@ -548,6 +548,13 @@ At most 1000 sites per request. Returns `202 Accepted` with `{ "jobs": [ … ] }
 
 - `400`: invalid sites.
 
+`GET /mail-check` (Protected: `basic`)
+
+Lists the sites whose mail doesn't go through the mail router as it should: `site_id`, `name` and `problems` (sentences). It asks the router, but uses each site's latest read. See "The daily check" in `docs/mail-provisioning.md`.
+
+- `409`: the mail router isn't configured in jman-api.
+- `502`: the mail router can't be reached, or refused.
+
 `POST /mail-provision` (Protected: `execute`)
 
 Queues one `mail_provision` job per site, which moves its mail to the mail router or back (see `docs/mail-provisioning.md`).

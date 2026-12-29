@@ -98,6 +98,9 @@ func runServe(cmd *cobra.Command, args []string) error {
 	// Nightly core and plugin updates by each site's policies (off unless
 	// nightlyCoreUpdates or nightlyPluginUpdates is set).
 	updatejobs.StartNightly(cmd.Context())
+	// Daily check of the sites on the mail router (off without
+	// viestiRouterUrl and viestiRouterToken).
+	updatejobs.StartMailCheck(cmd.Context())
 
 	// Start the AI gateway (off unless aiEnabled is set)
 	if err := ai.Start(cmd.Context(), agents.All()...); err != nil {

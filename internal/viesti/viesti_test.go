@@ -22,6 +22,8 @@ func TestClient(t *testing.T) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /v1/domains":
 			_, _ = io.WriteString(w, `[{"domain":"a.fi","active":true,"verified":true}]`)
+		case "GET /v1/senders":
+			_, _ = io.WriteString(w, `[{"id":"1","kind":"site","source":"jman","has_key":true}]`)
 		case "GET /v1/senders/1":
 			_, _ = io.WriteString(w, `{"id":"1","default_from":"x@a.fi"}`)
 		case "PUT /v1/senders/1":
@@ -41,6 +43,9 @@ func TestClient(t *testing.T) {
 
 	if d, err := c.Domains(); err != nil || len(d) != 1 || !d[0].Verified {
 		t.Errorf("domains = %+v, %v", d, err)
+	}
+	if l, err := c.Sites(); err != nil || len(l) != 1 || !l[0].HasKey || l[0].Source != SourceJman {
+		t.Errorf("sites = %+v, %v", l, err)
 	}
 	if s, err := c.Site("1"); err != nil || s.DefaultFrom != "x@a.fi" {
 		t.Errorf("site = %+v, %v", s, err)
@@ -73,6 +78,23 @@ func TestFromConfig(t *testing.T) {
 		config.Cfg.ViestiRouterURL, config.Cfg.ViestiRouterToken = url, "t"
 		if _, err := FromConfig(); (err == nil) != ok {
 			t.Errorf("%q: %v", url, err)
+		}
+	}
+}
+
+func TestSameURL(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{"https://client.fi", "http://www.Client.fi/", true},
+		{"https://client.fi/shop", "https://client.fi", false},
+		{"https://client.fi:8443", "https://client.fi", false},
+		{"https://client.fi:443", "https://client.fi", true},
+		{"", "", false},
+	} {
+		if SameURL(c.a, c.b) != c.same {
+			t.Errorf("SameURL(%q, %q) != %v", c.a, c.b, c.same)
 		}
 	}
 }

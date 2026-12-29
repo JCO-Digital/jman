@@ -55,13 +55,24 @@ type Domain struct {
 // Site is a site as the router knows it.
 type Site struct {
 	ID          string   `json:"id"`
+	Kind        string   `json:"kind"`   // KindSite or a service
+	Source      string   `json:"source"` // SourceJman or added by hand
+	Name        string   `json:"name"`
 	URLs        []string `json:"urls"`
 	Environment string   `json:"environment"`
 	Domains     []string `json:"domains"`
 	DefaultFrom string   `json:"default_from"`
 	Policy      string   `json:"policy"`
 	Disabled    bool     `json:"disabled"`
+	HasKey      bool     `json:"has_key"`
 }
+
+const (
+	// KindSite is a WordPress site.
+	KindSite = "site"
+	// SourceJman is a site that jman registered.
+	SourceJman = "jman"
+)
 
 // SiteChange creates or changes a site. The router keeps the value of a
 // field that is left out.
@@ -81,7 +92,8 @@ const PolicyLog = "log"
 // Domains lists the domains the router delivers for.
 func (c *Client) Domains() ([]Domain, error) {
 	var list []Domain
-	return list, c.call(http.MethodGet, "/v1/domains", nil, &list)
+	err := c.call(http.MethodGet, "/v1/domains", nil, &list)
+	return list, err
 }
 
 // Site returns a site by its jman UUID, or ErrNotFound.
@@ -91,6 +103,31 @@ func (c *Client) Site(id string) (*Site, error) {
 		return nil, err
 	}
 	return &s, nil
+}
+
+// Sites lists everything that may send mail through the router: the sites,
+// and services that aren't sites.
+func (c *Client) Sites() ([]Site, error) {
+	var list []Site
+	err := c.call(http.MethodGet, "/v1/senders", nil, &list)
+	return list, err
+}
+
+// SameURL reports whether two URLs are the same site to the router, which
+// compares the host, without "www.", and the path.
+func SameURL(a, b string) bool {
+	key := func(raw string) string {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err != nil || u.Host == "" {
+			return ""
+		}
+		host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+		if p := u.Port(); p != "" && p != "80" && p != "443" {
+			host += ":" + p
+		}
+		return host + strings.TrimRight(u.Path, "/")
+	}
+	return key(a) != "" && key(a) == key(b)
 }
 
 // SaveSite creates or changes a site.
