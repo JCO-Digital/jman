@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.66.0 (2026-12-29)
+
+#### Features
+
+- mail: move sites to the mail router and back (e0dec9e)
+- mail: inventory of how sites send mail (7c3c7dd)
+
 ## 7.65.0 (2026-12-26)
 
 #### Features
