@@ -50,11 +50,13 @@ type SiteMailer struct {
 type SiteMailSender struct {
 	Source  string `json:"source"`
 	Address string `json:"address"`
+	// Name is the sender name a mail plugin sets.
+	Name string `json:"name,omitempty"`
 }
 
-// Domain returns the address's domain, or "" when a form fills in the
-// address, such as "{Email:3}".
-func (s SiteMailSender) Domain() string {
+// Email returns the bare address, or "" when a form fills it in, such as
+// "{Email:3}".
+func (s SiteMailSender) Email() string {
 	address := s.Address
 	if a, err := mail.ParseAddress(address); err == nil {
 		address = a.Address
@@ -65,7 +67,24 @@ func (s SiteMailSender) Domain() string {
 	if !ok || strings.ContainsAny(local+domain, "{}[]% ") {
 		return ""
 	}
-	return strings.ToLower(domain)
+	return local + "@" + strings.ToLower(domain)
+}
+
+// Domain returns the address's domain, or "" when a form fills in the
+// address.
+func (s SiteMailSender) Domain() string {
+	_, domain, _ := strings.Cut(s.Email(), "@")
+	return domain
+}
+
+// Sender returns the address with its name, if it has one:
+// "Client Oy" <info@client.fi>.
+func (s SiteMailSender) Sender() string {
+	name := strings.Join(strings.Fields(s.Name), " ")
+	if name == "" || s.Email() == "" {
+		return s.Email()
+	}
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) + `" <` + s.Email() + ">"
 }
 
 // mailPlugins are plugins that take over a site's mail.
@@ -111,37 +130,69 @@ func (m SiteMail) activePlugins(known, parts []string) []string {
 	return slices.Compact(found)
 }
 
-// SenderDomains returns the domains the site sends from. WordPress's default
-// address only counts on sites where no mail plugin sets another, a forced
-// address replaces all others, and a plugin that is turned off sends nothing.
+// SenderDomains returns the domains the site sends from.
 func (m SiteMail) SenderDomains() []string {
 	domains := []string{}
 	for _, b := range m.Blogs {
-		forced, replaced := "", false
-		var off []string
-		for _, mailer := range b.Mailers {
-			if !mailer.Enabled {
-				off = append(off, mailer.Plugin)
-				continue
-			}
-			own := slices.IndexFunc(b.Senders, func(s SiteMailSender) bool { return s.Source == mailer.Plugin && s.Domain() != "" })
-			if own < 0 {
-				continue
-			}
-			replaced = true
-			if mailer.ForceFrom {
-				forced = mailer.Plugin
-			}
-		}
-		for _, s := range b.Senders {
-			if s.Domain() == "" || slices.Contains(off, s.Source) || (forced != "" && s.Source != forced) || (replaced && s.Source == "wordpress") {
-				continue
-			}
+		for _, s := range b.effectiveSenders() {
 			domains = append(domains, s.Domain())
 		}
 	}
 	slices.Sort(domains)
 	return slices.Compact(domains)
+}
+
+// DefaultFrom returns the sender the site uses when nothing else sets one:
+// the mail plugin's, else WordPress's.
+func (m SiteMail) DefaultFrom() SiteMailSender {
+	if len(m.Blogs) == 0 {
+		return SiteMailSender{}
+	}
+	b := m.Blogs[0]
+	senders := b.effectiveSenders()
+	for _, mailer := range b.Mailers {
+		for _, s := range senders {
+			if s.Source == mailer.Plugin {
+				return s
+			}
+		}
+	}
+	for _, s := range senders {
+		if s.Source == "wordpress" {
+			return s
+		}
+	}
+	return SiteMailSender{}
+}
+
+// effectiveSenders returns the senders that are really used. WordPress's
+// default address only counts where no mail plugin sets another, a forced
+// address replaces all others, and a plugin that is turned off sends nothing.
+func (b SiteMailBlog) effectiveSenders() []SiteMailSender {
+	forced, replaced := "", false
+	var off []string
+	for _, mailer := range b.Mailers {
+		if !mailer.Enabled {
+			off = append(off, mailer.Plugin)
+			continue
+		}
+		own := slices.IndexFunc(b.Senders, func(s SiteMailSender) bool { return s.Source == mailer.Plugin && s.Domain() != "" })
+		if own < 0 {
+			continue
+		}
+		replaced = true
+		if mailer.ForceFrom {
+			forced = mailer.Plugin
+		}
+	}
+	var senders []SiteMailSender
+	for _, s := range b.Senders {
+		if s.Domain() == "" || slices.Contains(off, s.Source) || (forced != "" && s.Source != forced) || (replaced && s.Source == "wordpress") {
+			continue
+		}
+		senders = append(senders, s)
+	}
+	return senders
 }
 
 // Notes lists what someone should look at before the site moves to the mail
@@ -201,6 +252,13 @@ type SiteMailRecord struct {
 	Error string `json:"error,omitempty"`
 }
 
+// SiteMailRouter says that jman moved a site's mail to the mail router.
+type SiteMailRouter struct {
+	// Replaced are the mail plugins it deactivated, for a rollback.
+	Replaced   []string  `json:"replaced"`
+	SwitchedAt time.Time `json:"switched_at"`
+}
+
 // SiteMailEntry is one site in the mail inventory.
 type SiteMailEntry struct {
 	SiteMailRecord
@@ -210,6 +268,8 @@ type SiteMailEntry struct {
 	// CanWPCLI is false for sites jman can't provision, which need a manual
 	// setup.
 	CanWPCLI bool `json:"can_wp_cli"`
+	// Router is set once jman moved the site to the mail router.
+	Router *SiteMailRouter `json:"router,omitempty"`
 	// Set from Mail, when there is one.
 	MailPlugins      []string `json:"mail_plugins,omitempty"`
 	TwoFactorPlugins []string `json:"two_factor_plugins,omitempty"`

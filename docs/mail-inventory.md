@@ -2,7 +2,8 @@
 
 Before sites move from the SMTP2GO and Mailgun plugins to our mail router
 (`viesti-router`, with the `jcore-viesti` plugin on the sites), we need to
-know how each of them sends mail today.
+know how each of them sends mail today. `docs/mail-provisioning.md` is about the
+move itself.
 
 ```sh
 jman mail read <target>     # read sites over WP-CLI, as jobs

@@ -195,6 +195,13 @@ function what(job: UpdateJob): string {
 	if (job.kind === "mail_inventory") {
 		return "Read the mail setup";
 	}
+	if (job.kind === "mail_provision") {
+		return {
+			check: "Check the move to the mail router",
+			switch: "Move mail to the router",
+			rollback: "Go back to the old mail plugin",
+		}[job.payload.action];
+	}
 	if (job.kind === "mu_install") {
 		return `Mu-plugin ${job.payload.file}`;
 	}

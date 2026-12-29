@@ -79,3 +79,68 @@ func GetAllSiteMail() (map[string]models.SiteMailRecord, error) {
 	}
 	return result, nil
 }
+
+// SetSiteMailRouter records that a site's mail goes through the mail router.
+func SetSiteMailRouter(siteID string, r models.SiteMailRouter) error {
+	dbConn := GetAPIDB()
+	if dbConn == nil {
+		return fmt.Errorf("database not initialized")
+	}
+	if r.Replaced == nil {
+		r.Replaced = []string{}
+	}
+	replaced, err := json.Marshal(r.Replaced)
+	if err != nil {
+		return err
+	}
+	if _, err := dbConn.Exec(`
+		INSERT INTO site_mail_router (site_id, replaced_json, switched_at) VALUES (?, ?, ?)
+		ON CONFLICT(site_id) DO UPDATE SET replaced_json = excluded.replaced_json, switched_at = excluded.switched_at`,
+		siteID, string(replaced), r.SwitchedAt.UTC()); err != nil {
+		return fmt.Errorf("failed to store the mail router move of site %s: %w", siteID, err)
+	}
+	return nil
+}
+
+// DeleteSiteMailRouter forgets a site's move to the mail router.
+func DeleteSiteMailRouter(siteID string) error {
+	dbConn := GetAPIDB()
+	if dbConn == nil {
+		return fmt.Errorf("database not initialized")
+	}
+	if _, err := dbConn.Exec(`DELETE FROM site_mail_router WHERE site_id = ?`, siteID); err != nil {
+		return fmt.Errorf("failed to remove the mail router move of site %s: %w", siteID, err)
+	}
+	return nil
+}
+
+// GetAllSiteMailRouters returns the sites jman moved to the mail router, by
+// site UUID.
+func GetAllSiteMailRouters() (map[string]models.SiteMailRouter, error) {
+	dbConn := GetAPIDB()
+	if dbConn == nil {
+		return nil, fmt.Errorf("database not initialized")
+	}
+	rows, err := dbConn.Query(`SELECT site_id, replaced_json, switched_at FROM site_mail_router`)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query mail router moves: %w", err)
+	}
+	defer rows.Close()
+
+	result := make(map[string]models.SiteMailRouter)
+	for rows.Next() {
+		var siteID, replaced string
+		var r models.SiteMailRouter
+		if err := rows.Scan(&siteID, &replaced, &r.SwitchedAt); err != nil {
+			return nil, fmt.Errorf("failed to scan mail router move: %w", err)
+		}
+		if err := json.Unmarshal([]byte(replaced), &r.Replaced); err != nil {
+			return nil, fmt.Errorf("invalid mail router move of site %s: %w", siteID, err)
+		}
+		result[siteID] = r
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating mail router moves: %w", err)
+	}
+	return result, nil
+}
