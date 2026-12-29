@@ -267,7 +267,12 @@ function formatConfigChange(data: any): string {
 			? `Set DISALLOW_FILE_MODS to ${data.disallow_file_mods}`
 			: data.action === "wp_environment"
 				? `Set WP_ENVIRONMENT_TYPE to ${data.wp_environment_type}`
-				: `Changed ${data.action}`;
+				: data.action === "mail_provision"
+					? data.mail_action === "rollback"
+						? "Moved mail back from the mail router"
+						: "Moved mail to the mail router"
+					: `Changed ${data.action}`;
+	if (data.note) txt += `\n${data.note}`;
 	if (data.error) txt += `\n[Error: ${data.error}]`;
 	return txt;
 }

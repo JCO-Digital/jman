@@ -39,6 +39,10 @@ func mailInventory() ([]models.SiteMailEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	moved, err := db.GetAllSiteMailRouters()
+	if err != nil {
+		return nil, err
+	}
 
 	entries := []models.SiteMailEntry{}
 	for _, s := range sites {
@@ -47,6 +51,9 @@ func mailInventory() ([]models.SiteMailEntry, error) {
 		}
 		e := models.SiteMailEntry{SiteMailRecord: stored[s.ID], Domain: s.Domain, ServerName: s.ServerName, Environment: s.Environment, CanWPCLI: s.CanWPCLI}
 		e.SiteID = s.ID
+		if m, ok := moved[s.ID]; ok {
+			e.Router = &m
+		}
 		if env := environments[s.ID]; env != "" {
 			e.Environment = models.SiteEnvironmentType(env)
 		}

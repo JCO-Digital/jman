@@ -116,6 +116,7 @@ The values go in headers because a `304` has no body, and because headers stay r
 | `mods` | SSH | `POST /api/file-mods`, one `file_mods` job per site |
 | `mail read` | – | `POST /api/mail-inventory`, one `mail_inventory` job per site |
 | `mail list` | – | `GET /api/mail-inventory` |
+| `mail provision` / `mail rollback` | – | `POST /api/mail-provision`, one `mail_provision` job per site |
 | `setup mu` / `setup compat` | SSH, plus `db.GetSitesWithPlugin` | `POST /api/mu-plugins`, with the plugin lookup from the mirror |
 | `plugin list` | SSH | Mirror. `--live`: `GET /api/sites/{id}/plugins/live` |
 | `user list` | SSH | Mirror. `--live`: `GET /api/sites/{id}/users/live` |

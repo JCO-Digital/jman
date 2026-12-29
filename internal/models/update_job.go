@@ -37,6 +37,9 @@ const (
 	// UpdateJobKindMailInventory reads how the site sends mail. It has no
 	// payload and changes nothing.
 	UpdateJobKindMailInventory = "mail_inventory"
+	// UpdateJobKindMailProvision moves the site's mail to the mail router,
+	// or back.
+	UpdateJobKindMailProvision = "mail_provision"
 )
 
 // IsPluginActionKind reports whether kind is one of the plugin management
@@ -146,7 +149,8 @@ const (
 // installing one plugin (Kind "install"), creating or deleting a
 // WordPress user, writing a file into mu-plugins (Kind "mu_install"), or
 // setting DISALLOW_FILE_MODS (Kind "file_mods") or WP_ENVIRONMENT_TYPE
-// (Kind "wp_environment"). Kind "mail_inventory" only reads the site. What
+// (Kind "wp_environment"). Kind "mail_inventory" only reads the site, and
+// "mail_provision" moves its mail to the mail router or back. What
 // to change is in Payload, whose type depends on Kind (see the *Payload
 // types).
 type UpdateJob struct {
@@ -279,6 +283,29 @@ type MuInstallPayload struct {
 	// the uploaded file.
 	Source string `json:"source"`
 	SHA256 string `json:"sha256"`
+}
+
+// Actions of mail_provision jobs.
+const (
+	// MailProvisionCheck reports what a switch would do. It changes nothing.
+	MailProvisionCheck = "check"
+	// MailProvisionSwitch sends the site's mail through the mail router.
+	MailProvisionSwitch = "switch"
+	// MailProvisionRollback goes back to the mail plugins the switch
+	// deactivated.
+	MailProvisionRollback = "rollback"
+)
+
+// MailProvisionPayload is the payload of mail_provision jobs.
+type MailProvisionPayload struct {
+	Action string `json:"action"`
+	// TestTo gets the test mail of a switch.
+	TestTo string `json:"test_to,omitempty"`
+	// From replaces the default sender address found on the site.
+	From string `json:"from,omitempty"`
+	// Batch is shared by the jobs of one request, which stop after several
+	// failures in a row.
+	Batch string `json:"batch,omitempty"`
 }
 
 // FileModsPayload is the payload of file_mods jobs.

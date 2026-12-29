@@ -17,6 +17,22 @@ func TestMailReadQueuesJobs(t *testing.T) {
 	}
 }
 
+func TestMailProvisionCommands(t *testing.T) {
+	for args, want := range map[string]string{
+		"provision a.example.com --dry-run --from x@a.fi":   `{"action":"check","from":"x@a.fi","sites":["site-a"]}`,
+		"provision a.example.com --yes --test-to me@jco.fi": `{"action":"switch","sites":["site-a"],"test_to":"me@jco.fi"}`,
+		"rollback a.example.com --yes":                      `{"action":"rollback","sites":["site-a"]}`,
+	} {
+		mailDryRun, mailTestTo, mailFrom = false, "", ""
+		srv := newFakeJmanAPI(t)
+		calls := runJman(t, srv, append([]string{"mail"}, strings.Fields(args)...)...)
+		if want = "POST /mail-provision " + want; strings.Join(calls, "\n") != want {
+			t.Errorf("%s:\n%s\nwant:\n%s", args, strings.Join(calls, "\n"), want)
+		}
+	}
+	mailDryRun, mailTestTo, mailFrom = false, "", ""
+}
+
 func TestPrintMailEntries(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "mailgun.json")
 	if err := os.WriteFile(file, []byte(`[{"name":"a.fi","verified":true},{"name":"b.fi","verified":false}]`), 0o600); err != nil {

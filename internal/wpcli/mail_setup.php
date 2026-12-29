@@ -21,10 +21,10 @@ $folder = function ($file) {
 $read_blog = function () use ($wpdb, $constant, $network, $folder) {
 	$active = array_values(array_unique(array_map($folder, array_merge((array) get_option('active_plugins', array()), $network))));
 	$blog = array('url' => get_option('home'), 'plugins' => $active, 'mailers' => array(), 'senders' => array(), 'errors' => array());
-	$sender = function ($source, $address) use (&$blog) {
+	$sender = function ($source, $address, $name = '') use (&$blog) {
 		$address = trim(str_replace(array('{admin_email}', '[_site_admin_email]'), get_option('admin_email'), (string) $address));
 		if ($address !== '') {
-			$blog['senders'][$source . ' ' . $address] = array('source' => $source, 'address' => $address);
+			$blog['senders'][$source . ' ' . $address] = array('source' => $source, 'address' => $address, 'name' => trim((string) $name));
 		}
 	};
 
@@ -43,7 +43,7 @@ $read_blog = function () use ($wpdb, $constant, $network, $folder) {
 			'region' => (string) $region,
 			'force_from' => (bool) get_option('smtp2go_force_from_address'),
 		);
-		$sender('smtp2go', get_option('smtp2go_from_address'));
+		$sender('smtp2go', get_option('smtp2go_from_address'), get_option('smtp2go_from_name'));
 	}
 
 	if (in_array('mailgun', $active, true)) {
@@ -68,7 +68,8 @@ $read_blog = function () use ($wpdb, $constant, $network, $folder) {
 		if (empty($options['override-from']) && $constant('MAILGUN_FROM_ADDRESS')) {
 			$from = $constant('MAILGUN_FROM_ADDRESS');
 		}
-		$sender('mailgun', $from);
+		$name = $constant('MAILGUN_FROM_NAME');
+		$sender('mailgun', $from, $name ? $name : (isset($options['from-name']) ? $options['from-name'] : ''));
 	}
 
 	foreach (array('wp-mail-smtp', 'wp-mail-smtp-pro') as $slug) {

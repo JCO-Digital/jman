@@ -18,12 +18,15 @@ import (
 var (
 	mailJSON    bool
 	mailDomains map[string]string
+	mailDryRun  bool
+	mailTestTo  string
+	mailFrom    string
 )
 
 var mailCmd = &cobra.Command{
 	Use:   "mail",
-	Short: "See how sites send mail.",
-	Long:  "Shows how WordPress sites send mail, to prepare their move to the mail router. Nothing here changes a site.",
+	Short: "See how sites send mail, and move it to the mail router.",
+	Long:  "Shows how WordPress sites send mail, and moves it from their SMTP2GO and Mailgun plugins to the mail router. Only provision and rollback change a site.",
 }
 
 var mailReadCmd = &cobra.Command{
@@ -111,6 +114,88 @@ Add the domains each provider has to see which sender domains are missing there.
 	},
 }
 
+var mailProvisionCmd = &cobra.Command{
+	Use:   "provision <target>",
+	Short: "Move target sites' mail to the mail router.",
+	Long: `Installs jcore-viesti on target sites, connects them to the mail router, sends a test mail and then deactivates their SMTP2GO or Mailgun plugin, as jman-api jobs.
+
+The old plugin keeps sending until the test mail has gone through, and is activated again if a later step fails. After 3 failures in a row the remaining sites are skipped. It's safe to run again. Start with --dry-run, which changes nothing.`,
+	Args:              usageArgs,
+	ValidArgsFunction: completeMailSites,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if mailDryRun {
+			return provisionMail(cmd, args[0], models.MailProvisionCheck, readOnly, "check")
+		}
+		return provisionMail(cmd, args[0], models.MailProvisionSwitch, changesSite, "move mail to the router on")
+	},
+}
+
+var mailRollbackCmd = &cobra.Command{
+	Use:               "rollback <target>",
+	Short:             "Go back to the mail plugins target sites used before.",
+	Long:              "Activates the mail plugins that \"jman mail provision\" deactivated on target sites and stops sending through the mail router.",
+	Args:              usageArgs,
+	ValidArgsFunction: completeMailSites,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return provisionMail(cmd, args[0], models.MailProvisionRollback, changesSite, "go back to the old mail plugin on")
+	},
+}
+
+// provisionMail queues a mail_provision job for each target site and waits
+// for them.
+func provisionMail(cmd *cobra.Command, target, action string, access siteAccess, what string) error {
+	sites, _, err := promptSites(cmd, target, access)
+	if err != nil {
+		return err
+	}
+	if len(sites) == 0 {
+		fmt.Println("Operation cancelled or no sites matched.")
+		return nil
+	}
+	c, err := apiClient()
+	if err != nil {
+		return err
+	}
+	ctx, stop := jobContext(cmd)
+	defer stop()
+
+	ids := make([]string, len(sites))
+	for i, s := range sites {
+		ids[i] = s.ID
+	}
+	body := map[string]any{"sites": ids, "action": action}
+	if mailTestTo != "" && action == models.MailProvisionSwitch {
+		body["test_to"] = mailTestTo
+	}
+	if mailFrom != "" && action != models.MailProvisionRollback {
+		body["from"] = mailFrom
+	}
+	var resp struct {
+		Jobs []models.UpdateJob `json:"jobs"`
+	}
+	if err := c.Post(ctx, "/mail-provision", body, &resp); err != nil {
+		if fatal := fatalAPIError(err); fatal != nil {
+			return fatal
+		}
+		return err
+	}
+	verb.Printf(verb.Normal, "Queued: %s %d site(s)\n", what, len(resp.Jobs))
+	failed := 0
+	err = waitForJobs(ctx, c, resp.Jobs, sites, func(site models.CliSite, job models.UpdateJob) {
+		r, ok := firstResult(job)
+		if !ok || r.Status == models.UpdateFailed {
+			failed++
+			verb.Printf(verb.Normal, "%s %s: %s\n", verb.Red("✗"), verb.Blue(site.Name), jobError(job, r))
+			return
+		}
+		verb.Printf(verb.Normal, "%s %s: %s\n", verb.Green("✓"), verb.Blue(site.Name), r.Note)
+	})
+	if err == nil && failed > 0 {
+		return fmt.Errorf("%d of %d site(s) failed", failed, len(resp.Jobs))
+	}
+	return err
+}
+
 func completeMailSites(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 	if len(args) == 0 {
 		return getSiteCompletions()
@@ -183,6 +268,12 @@ func printMailEntries(out io.Writer, entries []models.SiteMailEntry, verified ma
 			if len(e.MailPlugins) == 0 {
 				plugins = "WordPress"
 			}
+			if e.Router != nil {
+				plugins = "router"
+				if len(e.MailPlugins) > 0 {
+					notes = append([]string{"still has " + strings.Join(e.MailPlugins, ", ")}, notes...)
+				}
+			}
 			twoFactor = orDash(e.TwoFactorPlugins)
 			shown := slices.Clone(e.SenderDomains)
 			if verified != nil {
@@ -221,6 +312,9 @@ func orDash(list []string) string {
 func init() {
 	mailListCmd.Flags().BoolVar(&mailJSON, "json", false, "print JSON, with every sender address and setting")
 	mailListCmd.Flags().StringToStringVar(&mailDomains, "domains", nil, "a provider's domain list from mailctl, as provider=file")
-	mailCmd.AddCommand(mailReadCmd, mailListCmd)
+	mailProvisionCmd.Flags().BoolVar(&mailDryRun, "dry-run", false, "only show what would be done")
+	mailProvisionCmd.Flags().StringVar(&mailTestTo, "test-to", "", "who gets the test mail (default: jman-api's viestiTestAddress)")
+	mailProvisionCmd.Flags().StringVar(&mailFrom, "from", "", "the site's default sender address, instead of the one found on it (one site only)")
+	mailCmd.AddCommand(mailReadCmd, mailListCmd, mailProvisionCmd, mailRollbackCmd)
 	rootCmd.AddCommand(mailCmd)
 }
