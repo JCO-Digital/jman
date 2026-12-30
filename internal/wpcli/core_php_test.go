@@ -22,28 +22,6 @@ func phpOutput(t *testing.T, script string) string {
 	return string(out)
 }
 
-// A slug list built without the theme isn't left in the cache.
-func TestPolylangSlugsPHP(t *testing.T) {
-	out := phpOutput(t, `
-class WP_CLI { public static $hooks = []; public static function add_wp_hook($tag, $fn, $prio = 10, $args = 1) { self::$hooks[$tag] = $fn; } }
-$transients = ['pll_translated_slugs' => 'incomplete', 'other' => 'kept'];
-function delete_transient($name) { global $transients; unset($transients[$name]); }
-`+polylangSlugsPHP+`
-echo implode(',', array_keys(WP_CLI::$hooks)), "\n", implode(',', array_keys($transients)), "\n";
-(WP_CLI::$hooks['set_transient_pll_translated_slugs'])('incomplete', 0, 'pll_translated_slugs');
-echo implode(',', array_keys($transients)), "\n";
-`)
-	want := "set_transient_pll_translated_slugs\npll_translated_slugs,other\nother\n"
-	if out != want {
-		t.Errorf("output:\n%s\nwant:\n%s", out, want)
-	}
-
-	// Old WP-CLI versions have no add_wp_hook.
-	if out := phpOutput(t, "class WP_CLI {}\n"+polylangSlugsPHP+"\necho 'ok';"); out != "ok" {
-		t.Errorf("without add_wp_hook: %q", out)
-	}
-}
-
 // The reset clears the rewrite rules and Polylang's slugs, on every site
 // of a network.
 func TestResetRewriteRulesPHP(t *testing.T) {

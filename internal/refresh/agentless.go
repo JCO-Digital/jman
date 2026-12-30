@@ -120,6 +120,8 @@ func collectSingleSite(site models.ManagedSite, wpData bool) error {
 		SSH:     sshSpec,
 		Path:    site.SitePath,
 		Timeout: 45 * time.Second,
+		// Constants and the disk usage; must work on broken sites too.
+		SkipSiteCode: true,
 	}
 	cliSite := site.ToCliSite()
 

@@ -437,6 +437,8 @@ func TestSiteConnectionHandler(w http.ResponseWriter, r *http.Request) {
 		SSH:     sshSpec,
 		Path:    site.SitePath,
 		Timeout: 15 * time.Second,
+		// It tests the connection, not the site.
+		SkipSiteCode: true,
 	}
 
 	res, runErr := wpcli.RunWP(opts, "core", "version")

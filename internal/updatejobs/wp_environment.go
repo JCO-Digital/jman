@@ -41,13 +41,15 @@ const (
 // Seams for tests.
 var (
 	setWPEnvironment = func(site models.CliSite, envType string, rec *[]models.WPCLICall) error {
-		_, err := wpcli.RunWP(wpcli.CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: wpcli.WriteTimeout, Record: rec},
+		// Skipped: it only edits wp-config.php.
+		_, err := wpcli.RunWP(wpcli.CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true, Timeout: wpcli.WriteTimeout, Record: rec},
 			"config", "set", wpEnvironmentName, envType, "--type=constant")
 		return err
 	}
 	// readWPEnvironment returns the environment type WordPress runs with.
 	readWPEnvironment = func(site models.CliSite, rec *[]models.WPCLICall) (string, error) {
-		res, err := wpcli.RunWP(wpcli.CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Record: rec},
+		// Skipped: WordPress knows it before it loads any plugin.
+		res, err := wpcli.RunWP(wpcli.CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true, Record: rec},
 			"eval", "echo PHP_EOL, wp_get_environment_type();")
 		if err != nil {
 			return "", err

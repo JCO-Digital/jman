@@ -13,11 +13,13 @@ import (
 	"github.com/JCO-Digital/jman/internal/verb"
 )
 
-// GetPlugins returns a list of installed plugins on the target site.
-func GetPlugins(site models.CliSite, skipPlugins bool) ([]models.WPPlugin, error) {
-	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), IncludePlugins: !skipPlugins, PremiumUpdates: true}
+// GetPlugins returns a list of installed plugins on the target site. With
+// skipSiteCode it works on a site whose plugins or theme are broken, but
+// reads the updates found earlier (see SkippedPluginListArgs).
+func GetPlugins(site models.CliSite, skipSiteCode bool) ([]models.WPPlugin, error) {
+	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), SkipSiteCode: skipSiteCode, PremiumUpdates: true}
 	args := []string{"plugin", "list", PluginListFields, "--format=json"}
-	if skipPlugins {
+	if skipSiteCode {
 		args = SkippedPluginListArgs(PluginListFields)
 	}
 	res, err := RunWP(opts, args...)
@@ -32,18 +34,18 @@ func GetPlugins(site models.CliSite, skipPlugins bool) ([]models.WPPlugin, error
 	return ParsePluginList(res.Output, site.ID)
 }
 
-// GetPluginsWithUpdates lists a site's plugins with the plugins loaded, so
+// GetPluginsWithUpdates lists a site's plugins with its code loaded, so
 // premium plugins whose updaters hook into WordPress's update check report
 // their updates too; with --skip-plugins they show none, and the update
 // check WordPress may run during the listing can save the update list
-// without them. If loading the plugins fails (a broken plugin), it lists
-// them again skipped, which still reports their installed state.
+// without them. If loading the site fails (a broken plugin or theme), it
+// lists them again skipped, which still reports their installed state.
 func GetPluginsWithUpdates(site models.CliSite) ([]models.WPPlugin, error) {
 	plugins, err := GetPlugins(site, false)
 	if err == nil {
 		return plugins, nil
 	}
-	verb.PrintErrorf(verb.Normal, "Warning: listing plugins on %s with plugins loaded failed, retrying with them skipped: %v\n", site.Name, err)
+	verb.PrintErrorf(verb.Normal, "Warning: listing plugins on %s failed, retrying without its plugins and theme: %v\n", site.Name, err)
 	return GetPlugins(site, true)
 }
 
@@ -107,12 +109,6 @@ func ParsePluginList(output, siteID string) ([]models.WPPlugin, error) {
 		return nil, nil
 	}
 
-	idx := strings.Index(output, "[")
-	if idx == -1 {
-		return nil, fmt.Errorf("no valid JSON array found in output")
-	}
-	output = output[idx:]
-
 	// Every field but the name is loose: wp-cli gives must-use plugins and
 	// drop-ins "update": false, and one odd value mustn't fail the whole
 	// list.
@@ -130,8 +126,7 @@ func ParsePluginList(output, siteID string) ([]models.WPPlugin, error) {
 	}
 
 	var raw []rawPlugin
-	decoder := json.NewDecoder(strings.NewReader(output))
-	if err := decoder.Decode(&raw); err != nil {
+	if err := decodeOutput(output, '[', &raw); err != nil {
 		return nil, fmt.Errorf("failed to parse plugins JSON: %w", err)
 	}
 
@@ -183,7 +178,7 @@ func AddPlugin(site models.CliSite, plugin string, activate bool, rec *[]models.
 	// WordPress checks for plugin updates again once the install is done
 	// and saves them, so it runs like UpdatePlugin, where premium plugins
 	// can add theirs.
-	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), IncludePlugins: true, PremiumUpdates: true, EnglishMessages: true, Timeout: WriteTimeout, Record: rec}
+	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), PremiumUpdates: true, EnglishMessages: true, Timeout: WriteTimeout, Record: rec}
 	res, err := RunWP(opts, args...)
 	if err != nil && opts.User != 0 && isInvalidUserError(res.Error) {
 		// The cached administrator is gone. wp-cli stops before
@@ -227,7 +222,8 @@ func refreshUpdateCache(site models.CliSite) {
 	if !shouldRefreshUpdateCache(site.ID) {
 		return
 	}
-	if _, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path}, "eval", "delete_site_transient('update_plugins');"); err != nil {
+	// Skipped: it only deletes a cached value.
+	if _, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true}, "eval", "delete_site_transient('update_plugins');"); err != nil {
 		verb.Printf(verb.Verbose, "Failed to refresh plugin update cache: %v\n", err)
 	}
 }
@@ -274,7 +270,7 @@ func updatePlugins(site models.CliSite, plugins []string, patchOnly bool, rec *[
 	// on stderr.
 
 	timeout := WriteTimeout + time.Duration(len(plugins)-1)*perPluginWriteTimeout
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), IncludePlugins: true, PremiumUpdates: true, EnglishMessages: true, Timeout: timeout, Record: rec}, args...)
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), PremiumUpdates: true, EnglishMessages: true, Timeout: timeout, Record: rec}, args...)
 	// WP-CLI prints the per-plugin JSON table even when some plugins fail,
 	// so parse it either way.
 	updates, parseErr := parseUpdateOutput(res.Output)
@@ -316,25 +312,21 @@ func updatePlugins(site models.CliSite, plugins []string, patchOnly bool, rec *[
 func PluginUpdatePackages(site models.CliSite) (map[string]string, error) {
 	refreshUpdateCache(site)
 
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), IncludePlugins: true, PremiumUpdates: true}, "plugin", "list", "--fields=name,update_package", "--format=json")
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), PremiumUpdates: true}, "plugin", "list", "--fields=name,update_package", "--format=json")
 	if err != nil {
 		return nil, err
 	}
 
 	output := strings.TrimSpace(res.Output)
-	idx := strings.Index(output, "[")
-	if idx == -1 {
-		if output == "" {
-			return map[string]string{}, nil
-		}
-		return nil, fmt.Errorf("no valid JSON array found in output")
+	if output == "" {
+		return map[string]string{}, nil
 	}
 
 	var raw []struct {
 		Name          string  `json:"name"`
 		UpdatePackage *string `json:"update_package"`
 	}
-	if err := json.NewDecoder(strings.NewReader(output[idx:])).Decode(&raw); err != nil {
+	if err := decodeOutput(output, '[', &raw); err != nil {
 		return nil, fmt.Errorf("failed to parse plugin update packages: %w", err)
 	}
 	packages := make(map[string]string, len(raw))
@@ -463,7 +455,8 @@ func checkFailedUpdate(site models.CliSite, plugins []string, cause error) *Upda
 // not; anything else (e.g. an old WP-CLI without the command) counts as not
 // active. It deliberately doesn't count towards the site's failure tracker.
 func maintenanceModeActive(site models.CliSite) bool {
-	res, err := RunWP(CliOptions{SSH: site.SSH, Path: site.Path}, "maintenance-mode", "is-active")
+	// Skipped: it's asked after a failed update, when the site may be broken.
+	res, err := RunWP(CliOptions{SSH: site.SSH, Path: site.Path, SkipSiteCode: true}, "maintenance-mode", "is-active")
 	if err == nil {
 		return true
 	}
@@ -477,19 +470,19 @@ func maintenanceModeActive(site models.CliSite) bool {
 // action is "activate", "deactivate", "delete" (files only) or "uninstall"
 // (runs each plugin's uninstall routine, deactivating it first).
 //
-// Deactivate and delete run with other plugins skipped, so they still work
-// when a broken plugin makes WordPress fatal on load, which is often why a
-// plugin is being deactivated. Activate and uninstall need the plugins'
-// code loaded to run their hooks.
+// Deactivate and delete skip the site's code, so they still work when a
+// broken plugin makes WordPress fatal on load, which is often why a plugin
+// is being deactivated. Activate and uninstall need the plugins' code
+// loaded to run their hooks.
 func PluginAction(site models.CliSite, action string, plugins []string) error {
 	if len(plugins) == 0 {
 		return nil
 	}
-	includePlugins := true
+	skip := false
 	switch action {
 	case "activate", "uninstall":
 	case "deactivate", "delete":
-		includePlugins = false
+		skip = true
 	default:
 		return fmt.Errorf("unsupported plugin action %q", action)
 	}
@@ -498,7 +491,7 @@ func PluginAction(site models.CliSite, action string, plugins []string) error {
 	if action == "uninstall" {
 		args = append(args, "--deactivate")
 	}
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, IncludePlugins: includePlugins, Timeout: WriteTimeout}, args...)
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: skip, Timeout: WriteTimeout}, args...)
 	if err != nil {
 		if msg := strings.TrimSpace(res.Error); msg != "" {
 			return fmt.Errorf("failed to %s plugin: %s", action, msg)
@@ -510,7 +503,7 @@ func PluginAction(site models.CliSite, action string, plugins []string) error {
 
 // RemovePlugin uninstalls and deactivates a plugin.
 func RemovePlugin(site models.CliSite, plugin string) (bool, error) {
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, IncludePlugins: true, Timeout: WriteTimeout}, "plugin", "uninstall", plugin, "--deactivate")
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: WriteTimeout}, "plugin", "uninstall", plugin, "--deactivate")
 	if err != nil {
 		return false, fmt.Errorf("failed to remove plugin: %w (stderr: %s)", err, res.Error)
 	}
@@ -528,18 +521,12 @@ func GetPluginInfo(site models.CliSite, plugin string, timeout ...time.Duration)
 	if len(timeout) > 0 {
 		t = timeout[0]
 	}
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, IncludePlugins: true, Timeout: t}, "plugin", "get", plugin, "--format=json")
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: t}, "plugin", "get", plugin, "--format=json")
 	if err != nil {
 		if strings.Contains(res.Error, "plugin could not be found.") {
 			return nil, fmt.Errorf("plugin %s: %w", plugin, ErrPluginNotFound)
 		}
 		return nil, err
-	}
-
-	output := strings.TrimSpace(res.Output)
-	idx := strings.Index(output, "{")
-	if idx == -1 {
-		return nil, fmt.Errorf("no valid JSON object found in output")
 	}
 
 	type rawInfo struct {
@@ -552,8 +539,7 @@ func GetPluginInfo(site models.CliSite, plugin string, timeout ...time.Duration)
 	}
 
 	var info rawInfo
-	decoder := json.NewDecoder(strings.NewReader(output[idx:]))
-	if err := decoder.Decode(&info); err != nil {
+	if err := decodeOutput(res.Output, '{', &info); err != nil {
 		return nil, fmt.Errorf("failed to parse plugin info JSON: %w", err)
 	}
 
@@ -572,7 +558,7 @@ func GetPluginDetails(site models.CliSite) ([]models.PluginDetails, error) {
 	fields := "name,title,version,status,author,update_version"
 	// Like GetPlugins: the listing checks for updates again and saves
 	// them, so premium plugins must be able to add theirs.
-	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), IncludePlugins: true, PremiumUpdates: true}
+	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, User: resolveAdminUser(site), PremiumUpdates: true}
 	res, err := RunWP(opts, "plugin", "list", "--fields="+fields, "--format=json")
 	if err != nil && strings.Contains(res.Error, "Invalid field") {
 		res, err = RunWP(opts, "plugin", "list", "--fields=name,title,version,status,update_version", "--format=json")
@@ -584,13 +570,8 @@ func GetPluginDetails(site models.CliSite) ([]models.PluginDetails, error) {
 }
 
 func parsePluginDetails(output string) ([]models.PluginDetails, error) {
-	output = strings.TrimSpace(output)
-	idx := strings.Index(output, "[")
-	if idx == -1 {
-		return nil, fmt.Errorf("no valid JSON array found in output")
-	}
 	var details []models.PluginDetails
-	if err := json.NewDecoder(strings.NewReader(output[idx:])).Decode(&details); err != nil {
+	if err := decodeOutput(output, '[', &details); err != nil {
 		return nil, fmt.Errorf("failed to parse plugin list JSON: %w", err)
 	}
 	return details, nil

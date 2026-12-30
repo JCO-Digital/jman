@@ -229,7 +229,9 @@ func CollectSiteUsers(run func(args ...string) (string, error), siteID string) (
 // GetSiteUsers returns the target site's users, without the excluded
 // roles, which are counted (see CollectSiteUsers).
 func GetSiteUsers(site models.CliSite) (models.SiteUsers, error) {
-	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path}
+	// Skipped: a plugin can hide users from lists, as malware does with its
+	// administrators, and roles are read from the database.
+	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true}
 	run := func(args ...string) (string, error) {
 		res, err := RunWP(opts, args...)
 		if err != nil {
@@ -279,11 +281,6 @@ func ParseUserList(output, siteID string) ([]models.SiteUser, error) {
 	if output == "" {
 		return nil, nil
 	}
-	idx := strings.Index(output, "[")
-	if idx == -1 {
-		return nil, fmt.Errorf("no valid JSON array found in output")
-	}
-
 	var raw []struct {
 		ID          json.Number `json:"ID"`
 		Login       string      `json:"user_login"`
@@ -292,7 +289,7 @@ func ParseUserList(output, siteID string) ([]models.SiteUser, error) {
 		Roles       string      `json:"roles"`
 		Registered  string      `json:"user_registered"`
 	}
-	if err := json.Unmarshal([]byte(output[idx:]), &raw); err != nil {
+	if err := decodeOutput(output, '[', &raw); err != nil {
 		return nil, fmt.Errorf("failed to parse user list JSON: %w", err)
 	}
 
@@ -330,17 +327,32 @@ func ParseUserCount(output string) (int, error) {
 // CreateUser creates a user on the site and returns its ID. The password
 // is passed as an argument, so it's never part of the returned error, which
 // is wp-cli's first error line (e.g. that the login already exists).
+//
+// The site's code is loaded, so plugins that act on new users do. It isn't
+// run again without it if that fails: the user may exist already.
 func CreateUser(site models.CliSite, login, email, role, password string) (int, error) {
 	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: WriteTimeout}
 	res, err := RunWP(opts, "user", "create", login, email, "--role="+role, "--user_pass="+password, "--porcelain")
 	if err != nil {
 		return 0, err
 	}
-	id, err := ParseUserCount(res.Output)
+	id, err := parseCreatedUserID(res.Output)
 	if err != nil {
 		return 0, fmt.Errorf("user created, but its ID wasn't reported: %w", err)
 	}
 	return id, nil
+}
+
+// parseCreatedUserID parses `wp user create --porcelain` output: the last
+// line that's only a number, as plugins can print before and after it.
+func parseCreatedUserID(output string) (int, error) {
+	lines := strings.Split(output, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if n, err := strconv.Atoi(strings.TrimSpace(lines[i])); err == nil && n > 0 {
+			return n, nil
+		}
+	}
+	return 0, fmt.Errorf("no user ID in output")
 }
 
 // UserDeleteCheck is what a site says about a user about to be deleted.
@@ -388,7 +400,8 @@ func UserDeleteCheckCode(userID int, reassign string) string {
 // CheckUserDelete reports on a user about to be deleted: whether it still
 // exists and as whom, its post count and who the reassign target matches.
 func CheckUserDelete(site models.CliSite, userID int, reassign string) (UserDeleteCheck, error) {
-	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path}
+	// Skipped: it reads the database as it is, like GetSiteUsers.
+	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true}
 	res, err := RunWP(opts, "eval", UserDeleteCheckCode(userID, reassign))
 	if err != nil {
 		return UserDeleteCheck{}, fmt.Errorf("failed to check the user: %w", err)
@@ -399,20 +412,16 @@ func CheckUserDelete(site models.CliSite, userID int, reassign string) (UserDele
 // ParseUserDeleteCheck parses the output of UserDeleteCheckCode, skipping
 // any PHP notices printed before the JSON.
 func ParseUserDeleteCheck(output string) (UserDeleteCheck, error) {
-	output = strings.TrimSpace(output)
-	idx := strings.Index(output, "{")
-	if idx == -1 {
-		return UserDeleteCheck{}, fmt.Errorf("no JSON object found in user check output")
-	}
 	var check UserDeleteCheck
-	if err := json.Unmarshal([]byte(output[idx:]), &check); err != nil {
+	if err := decodeOutput(output, '{', &check); err != nil {
 		return UserDeleteCheck{}, fmt.Errorf("failed to parse user check: %w", err)
 	}
 	return check, nil
 }
 
 // DeleteUser deletes a user from the site, giving its content to the user
-// with ID reassignTo, or deleting the content if reassignTo is 0.
+// with ID reassignTo, or deleting the content if reassignTo is 0. As with
+// CreateUser, plugins that act on it do.
 func DeleteUser(site models.CliSite, userID, reassignTo int) error {
 	opts := CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: WriteTimeout}
 	args := []string{"user", "delete", strconv.Itoa(userID), "--yes"}

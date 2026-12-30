@@ -17,7 +17,8 @@ const fileModsName = "DISALLOW_FILE_MODS"
 
 // setFileMods sets DISALLOW_FILE_MODS on a site. A seam for tests.
 var setFileMods = func(site models.CliSite, disallow bool, rec *[]models.WPCLICall) error {
-	_, err := wpcli.RunWP(wpcli.CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: wpcli.WriteTimeout, Record: rec},
+	// Skipped: it only edits wp-config.php.
+	_, err := wpcli.RunWP(wpcli.CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true, Timeout: wpcli.WriteTimeout, Record: rec},
 		"config", "set", "--raw", fileModsName, strconv.FormatBool(disallow))
 	return err
 }

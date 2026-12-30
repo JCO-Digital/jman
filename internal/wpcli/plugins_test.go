@@ -22,7 +22,7 @@ func TestGetPluginsWithUpdates(t *testing.T) {
 	site := models.CliSite{ID: "test-site", Name: "example.com", Path: "/srv/www"}
 	// The patterns are anchored so the loaded and skipped runs can't both
 	// match; the loaded run registers premium update checks (--exec).
-	loaded := "--path=/srv/www\\ --exec=*\\ --skip-themes\\ plugin\\ list*"
+	loaded := "--path=/srv/www\\ --exec=*\\ plugin\\ list*"
 	skipped := "--path=/srv/www\\ --skip-plugins\\ --skip-themes\\ plugin\\ list*"
 
 	fakeWP(t, map[string]string{
@@ -60,8 +60,8 @@ func TestGetPluginsWithUpdates(t *testing.T) {
 
 	// A wp-cli without update_unavailable_reason is asked for its default
 	// fields, with the plugins still loaded.
-	withFields := "--path=/srv/www\\ --exec=*\\ --skip-themes\\ plugin\\ list\\ --fields=*"
-	defaults := "--path=/srv/www\\ --exec=*\\ --skip-themes\\ plugin\\ list\\ --format=json"
+	withFields := "--path=/srv/www\\ --exec=*\\ plugin\\ list\\ --fields=*"
+	defaults := "--path=/srv/www\\ --exec=*\\ plugin\\ list\\ --format=json"
 	fakeWP(t, map[string]string{
 		"*user\\ list*": "echo '[]'",
 		withFields:      "echo 'Error: Invalid field: update_unavailable_reason.' >&2; exit 1",

@@ -72,7 +72,7 @@ var newRunner = func() (wpDataRunner, error) { return newWPRunner() }
 // wpDataRunner runs wp-cli for a site; *wpRunner in production.
 type wpDataRunner interface {
 	run(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error)
-	runWithPlugins(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error)
+	runLoaded(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error)
 }
 
 // resolvePath and resolveIdentity are seams for tests.
@@ -177,24 +177,24 @@ func collectSiteWPData(ctx context.Context, runner wpDataRunner, site models.Age
 	// updates, as an administrator, since some (FileBird Pro) check for
 	// updates only when current_user_can('manage_options'), and with the
 	// admin-only update checks of others (Yoast add-ons) registered by
-	// runWithPlugins. If a
-	// broken plugin (or a since-deleted administrator) stops that, listed
-	// again with plugins skipped (see wpcli.SkippedPluginListArgs).
+	// runLoaded. If a broken plugin or theme (or a since-deleted
+	// administrator) stops that, listed again with both skipped (see
+	// wpcli.SkippedPluginListArgs).
 	fields := []string{wpcli.PluginListFields}
 	listArgs := []string{"plugin", "list", wpcli.PluginListFields, "--format=json"}
 	if admin := siteAdminUser(ctx, runner, id, sitePath, site); admin > 0 {
 		listArgs = append(listArgs, fmt.Sprintf("--user=%d", admin))
 	}
-	out, err := runner.runWithPlugins(ctx, id, sitePath, listArgs...)
+	out, err := runner.runLoaded(ctx, id, sitePath, listArgs...)
 	if err != nil && wpcli.IsInvalidFieldError(err.Error()) {
 		// An older wp-cli: its default fields, still with plugins loaded.
 		fields = nil
 		listArgs = slices.DeleteFunc(listArgs, func(a string) bool { return a == wpcli.PluginListFields })
-		out, err = runner.runWithPlugins(ctx, id, sitePath, listArgs...)
+		out, err = runner.runLoaded(ctx, id, sitePath, listArgs...)
 	}
 	if err != nil {
 		forgetAdminUser(site.SiteID)
-		verb.LogPrintf(verb.Normal, "Failed to list plugins for %s with plugins loaded, retrying with them skipped: %v", site.Domain, err)
+		verb.LogPrintf(verb.Normal, "Failed to list plugins for %s with its plugins and theme loaded, retrying with them skipped: %v", site.Domain, err)
 		out, err = runner.run(ctx, id, sitePath, wpcli.SkippedPluginListArgs(fields...)...)
 		if err != nil && fields != nil && wpcli.IsInvalidFieldError(err.Error()) {
 			// An older wp-cli, which the loaded run didn't get far enough
