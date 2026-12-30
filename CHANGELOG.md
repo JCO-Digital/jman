@@ -1,5 +1,11 @@
 # Changelog
 
+### 7.69.2 (2026-12-30)
+
+#### Bug Fixes
+
+- updates: keep Polylang's translated URLs through updates (4354260)
+
 ### 7.69.1 (2026-12-30)
 
 #### Bug Fixes
