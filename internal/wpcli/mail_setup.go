@@ -33,7 +33,9 @@ func MailSetupCode() string {
 // addresses and active plugins. It changes nothing, and provider keys never
 // leave the site.
 func ReadMailSetup(site models.CliSite) (models.SiteMail, error) {
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path}, "eval", MailSetupCode())
+	// Skipped: it reads stored settings and the code's files, and must work
+	// on broken sites too.
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true}, "eval", MailSetupCode())
 	if err != nil {
 		return models.SiteMail{}, err
 	}

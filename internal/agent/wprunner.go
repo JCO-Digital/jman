@@ -179,21 +179,22 @@ func (c *cappedBuffer) Write(p []byte) (int, error) {
 	return c.buf.Write(p)
 }
 
-// run executes wp-cli for the site at sitePath as id, with other plugins
-// and themes skipped (so a broken plugin can't break collection, and site
-// code beyond WordPress core doesn't run), and returns its stdout.
+// run executes wp-cli for the site at sitePath as id, with its plugins and
+// theme skipped (so a broken plugin can't break collection, and site code
+// beyond WordPress core doesn't run and can't change what's reported), and
+// returns its stdout.
 func (r *wpRunner) run(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error) {
 	return r.exec(ctx, id, sitePath, []string{"--skip-plugins", "--skip-themes"}, args)
 }
 
-// runWithPlugins is run with the site's plugins loaded (themes are still
-// skipped), for the plugin list: premium plugins report their updates only
-// when loaded, and some only with their admin-only update checks
-// registered (wpcli.PremiumUpdatesArg). Polylang Pro is kept from caching
-// the URL slugs it finds without the theme (wpcli.PolylangSlugsArg). They
-// run as the site's owner like everything else here.
-func (r *wpRunner) runWithPlugins(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error) {
-	return r.exec(ctx, id, sitePath, []string{"--skip-themes", wpcli.PremiumUpdatesArg(), wpcli.PolylangSlugsArg()}, args)
+// runLoaded is run with the site's plugins and theme loaded, for the plugin
+// list: premium plugins report their updates only when loaded, and some
+// only with their admin-only update checks registered
+// (wpcli.PremiumUpdatesArg). The theme is loaded too, as plugins cache what
+// it registers (see wpcli.CliOptions.SkipSiteCode). They run as the site's
+// owner like everything else here.
+func (r *wpRunner) runLoaded(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error) {
+	return r.exec(ctx, id, sitePath, []string{wpcli.PremiumUpdatesArg()}, args)
 }
 
 func (r *wpRunner) exec(ctx context.Context, id siteIdentity, sitePath string, skip, args []string) (string, error) {

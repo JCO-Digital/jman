@@ -21,7 +21,8 @@ const pluginCopyTimeout = 5 * time.Minute
 // a site. It fails for single-file plugins, which have no directory of
 // their own.
 func PluginDir(siteID, ssh, sitePath, slug string) (string, error) {
-	res, err := RunWP(CliOptions{SiteID: siteID, SSH: ssh, Path: sitePath}, "plugin", "path", slug, "--dir")
+	// Skipped: it only finds a directory.
+	res, err := RunWP(CliOptions{SiteID: siteID, SSH: ssh, Path: sitePath, SkipSiteCode: true}, "plugin", "path", slug, "--dir")
 	if err != nil {
 		return "", fmt.Errorf("failed to find the plugin's directory: %w", err)
 	}

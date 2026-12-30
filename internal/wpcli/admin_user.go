@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/JCO-Digital/jman/internal/models"
@@ -28,7 +27,8 @@ func AdminUserListArgs() []string {
 // GetAdminUserID returns the lowest-numbered administrator user ID on the
 // target site, for deterministic reuse across calls.
 func GetAdminUserID(site models.CliSite) (int, error) {
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path}, AdminUserListArgs()...)
+	// Skipped: it reads the database, and is needed on broken sites too.
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true}, AdminUserListArgs()...)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list administrators: %w (stderr: %s)", err, res.Error)
 	}
@@ -40,18 +40,12 @@ func GetAdminUserID(site models.CliSite) (int, error) {
 // array produced by `wp user list --fields=ID --format=json` (see
 // AdminUserListArgs). jman-agent runs that list itself.
 func ParseLowestAdminUserID(output string) (int, error) {
-	output = strings.TrimSpace(output)
-	idx := strings.Index(output, "[")
-	if idx == -1 {
-		return 0, fmt.Errorf("no valid JSON array found in output")
-	}
-
 	// WP-CLI prints the ID as a number ([{"ID":1}]); older versions and
 	// some formats quote it, which json.Number accepts too.
 	var raw []struct {
 		ID json.Number `json:"ID"`
 	}
-	if err := json.Unmarshal([]byte(output[idx:]), &raw); err != nil {
+	if err := decodeOutput(output, '[', &raw); err != nil {
 		return 0, fmt.Errorf("failed to parse user list JSON: %w", err)
 	}
 	if len(raw) == 0 {

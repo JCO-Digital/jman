@@ -156,8 +156,8 @@ func (f *fakeRunner) run(_ context.Context, id siteIdentity, _ string, args ...s
 	return f.out[key], nil
 }
 
-// runWithPlugins answers from the same maps, keyed with a "loaded: " prefix.
-func (f *fakeRunner) runWithPlugins(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error) {
+// runLoaded answers from the same maps, keyed with a "loaded: " prefix.
+func (f *fakeRunner) runLoaded(ctx context.Context, id siteIdentity, sitePath string, args ...string) (string, error) {
 	return f.run(ctx, id, sitePath, append([]string{"loaded:"}, args...)...)
 }
 

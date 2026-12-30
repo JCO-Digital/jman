@@ -43,10 +43,9 @@ type ViestiStatus struct {
 // 30 seconds for the provider.
 const viestiTimeout = 2 * time.Minute
 
-// RunViesti runs a jcore-viesti command. The other plugins are loaded too:
-// the command doesn't exist without the plugin itself.
+// RunViesti runs a jcore-viesti command.
 func RunViesti(site models.CliSite, rec *[]models.WPCLICall, args ...string) (string, error) {
-	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, IncludePlugins: true, Timeout: viestiTimeout, Record: rec},
+	res, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, Timeout: viestiTimeout, Record: rec},
 		append([]string{ViestiPlugin}, args...)...)
 	return res.Output, err
 }
@@ -81,7 +80,7 @@ func ParseViestiStatus(output string) (ViestiStatus, error) {
 // DeactivateViesti deactivates the plugin without loading any plugin or
 // theme, so it also works when the plugin itself breaks the site.
 func DeactivateViesti(site models.CliSite, rec *[]models.WPCLICall) error {
-	_, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, EnglishMessages: true, Timeout: viestiTimeout, Record: rec},
+	_, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, SkipSiteCode: true, EnglishMessages: true, Timeout: viestiTimeout, Record: rec},
 		"plugin", "deactivate", ViestiPlugin)
 	return err
 }
@@ -91,7 +90,7 @@ func SwitchPlugins(site models.CliSite, action string, plugins []string, rec *[]
 	if len(plugins) == 0 {
 		return nil
 	}
-	_, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, IncludePlugins: true, EnglishMessages: true, Timeout: viestiTimeout, Record: rec},
+	_, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, EnglishMessages: true, Timeout: viestiTimeout, Record: rec},
 		append([]string{"plugin", action}, plugins...)...)
 	return err
 }

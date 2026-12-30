@@ -40,18 +40,25 @@ var ErrTimeout = errors.New("wp-cli timed out")
 const pipeWaitDelay = 2 * time.Second
 
 type CliOptions struct {
-	SiteID         string // site UUID, for failure tracking
-	SSH            string
-	Path           string
-	User           int
-	IncludePlugins bool
+	SiteID string // site UUID, for failure tracking
+	SSH    string
+	Path   string
+	User   int
+	// SkipSiteCode runs wp-cli without the site's plugins and theme. Leave
+	// it off unless there's a reason, and say which where it's set: a site
+	// without its own code isn't the same site, and what WordPress or a
+	// plugin saves then (available updates, URL rules, caches) lacks
+	// whatever the skipped code adds. Good reasons are commands that must
+	// work on a broken site, that don't need the site's code, or that
+	// mustn't trust it. There's no option for only one of the two: plugins
+	// without the theme broke translated URLs (see resetRewriteRulesPHP).
+	SkipSiteCode bool
 	// PremiumUpdates registers premium plugins' admin-only update checks
-	// (PremiumUpdatesArg); for plugin lists and updates with plugins loaded.
+	// (PremiumUpdatesArg); for plugin lists and updates.
 	PremiumUpdates bool
 	// EnglishMessages keeps the WordPress messages FailureCause reads in
 	// English (EnglishMessagesArg); for updates and installs.
 	EnglishMessages bool
-	IncludeThemes   bool
 	Timeout         time.Duration
 	// Record, if set, gets the call and everything it printed appended,
 	// for the update attempt log and failed jobs.
@@ -118,21 +125,13 @@ func runWP(opts CliOptions, args ...string) (RunResult, error) {
 		fullArgs = append(fullArgs, fmt.Sprintf("--user=%d", opts.User))
 	}
 
-	if !opts.IncludePlugins {
-		fullArgs = append(fullArgs, "--skip-plugins")
-	} else {
-		if opts.PremiumUpdates {
-			fullArgs = append(fullArgs, PremiumUpdatesArg())
-		}
-		if !opts.IncludeThemes {
-			fullArgs = append(fullArgs, PolylangSlugsArg())
-		}
+	if opts.SkipSiteCode {
+		fullArgs = append(fullArgs, "--skip-plugins", "--skip-themes")
+	} else if opts.PremiumUpdates {
+		fullArgs = append(fullArgs, PremiumUpdatesArg())
 	}
 	if opts.EnglishMessages {
 		fullArgs = append(fullArgs, EnglishMessagesArg())
-	}
-	if !opts.IncludeThemes {
-		fullArgs = append(fullArgs, "--skip-themes")
 	}
 
 	fullArgs = append(fullArgs, args...)
@@ -228,12 +227,15 @@ func ResetUserPassword(ssh, path, username string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to reset password: %w (stderr: %s)", err, res.Error)
 	}
-	return strings.TrimSpace(res.Output), nil
+	// The last line, after anything the site printed while loading.
+	out := strings.TrimSpace(res.Output)
+	return strings.TrimSpace(out[strings.LastIndex(out, "\n")+1:]), nil
 }
 
 // GetWPCommandDump returns a JSON string representing the WP-CLI command structure.
 func GetWPCommandDump(ssh, path string) (string, error) {
-	res, err := RunWP(CliOptions{SSH: ssh, Path: path}, "cli", "cmd-dump", "--format=json")
+	// Skipped: it lists wp-cli's own commands.
+	res, err := RunWP(CliOptions{SSH: ssh, Path: path, SkipSiteCode: true}, "cli", "cmd-dump", "--format=json")
 	if err != nil {
 		return "", fmt.Errorf("failed to get wp-cli command dump: %w (stderr: %s)", err, res.Error)
 	}

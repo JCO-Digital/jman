@@ -58,7 +58,7 @@ Plugin and core updates from the web UI run as background jobs, so their duratio
 
 After a failed plugin update, jman checks the site:
 
-- the installed version of each plugin it tried to update (`wp plugin list --skip-plugins`)
+- the installed version of each plugin it tried to update (`wp plugin list --skip-plugins --skip-themes`)
 - whether the site is in maintenance mode (`wp maintenance-mode is-active`)
 
 The job result and the site update ledger record what the check found. A plugin whose version changed counts as updated even if the batch as a whole failed or timed out.
