@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.69.0 (2026-12-30)
+
+#### Features
+
+- mail: warn when a site's domain leads to another copy (12d18bd)
+
 ## 7.68.0 (2026-12-30)
 
 #### Features
