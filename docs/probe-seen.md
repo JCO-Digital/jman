@@ -26,7 +26,9 @@ jman-api stores it in `site_probe_seen`, and `GET /api/sites` returns it as
 | `first_checked_at` | When the agent first reported having looked |
 | `checked_at` | When it last did |
 
-Nothing acts on it yet: no alerts and nothing in the UI.
+`jman mail provision` uses it to warn when it would move a copy that the
+domain doesn't lead to (`internal/updatejobs/mail_live.go`). Nothing else acts
+on it: no alerts and nothing in the UI.
 
 ## Reading it
 
