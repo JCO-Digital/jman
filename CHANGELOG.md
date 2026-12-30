@@ -1,5 +1,11 @@
 # Changelog
 
+### 7.69.1 (2026-12-30)
+
+#### Bug Fixes
+
+- mail: don't let a move to the mail router break a site (bd935ca)
+
 ## 7.69.0 (2026-12-30)
 
 #### Features
