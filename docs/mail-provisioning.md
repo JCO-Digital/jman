@@ -36,6 +36,11 @@ viestiTestAddress = "someone@jco.fi"   # gets each move's test mail
    - the site has no environment in jman;
    - it's a multisite network, or a mail plugin other than SMTP2GO or Mailgun
      is active (move those by hand);
+   - the site's PHP is older than `jcore-viesti` needs. WP-CLI can run on a
+     newer PHP than the website, so a working test mail proves nothing. The
+     version comes from jman; without one, WP-CLI's is used and the result
+     says so;
+   - the site's front page doesn't load as it is;
    - it's a production site and the router doesn't deliver for the domain it
      sends from. Add it with `mailctl domain route`, or use `--from`.
    For a production site it also warns when the domain seems to lead to another
@@ -55,7 +60,11 @@ viestiTestAddress = "someone@jco.fi"   # gets each move's test mail
    replaces the site's list. New sites get the router's default policy,
    `rewrite`. When the job is repeated, a sender, domains or policy changed in
    the router stay as they are.
-3. **Install** the latest `jcore-viesti`, which starts in standby.
+3. **Install** the latest `jcore-viesti`, which starts in standby, and load
+   the front page. If the site stopped loading, the plugin is deactivated
+   again and the job fails. The page is loaded once more after the switch. A
+   4xx answer (a login wall or bot check) proves nothing, so the result says
+   when jman can't tell.
 4. **Connect.** The router gives a one-time code, valid for 15 minutes, that
    the plugin trades for its key. jman never sees the key, and removes the
    code from the recorded WP-CLI output.
@@ -70,7 +79,9 @@ After 3 failures in a row, the request's remaining sites are skipped. Sites
 stopped by the first step don't count.
 
 The old plugins stay installed, with their settings, for a rollback. jman only
-rolls back sites it moved itself.
+rolls back sites it moved itself. A rollback also works when `jcore-viesti`
+has been deactivated or deleted by hand. Its settings then stay, so activating
+it by hand later makes the site send through the router again.
 
 ## The daily check
 
