@@ -54,8 +54,11 @@ export function isMailHeld(m: SiteMailOverview): boolean {
 	);
 }
 
-/** How the site's mail is sent, in sentences. */
-export function describeMail(m: SiteMailOverview): string[] {
+/**
+ * How the site's mail is sent, in sentences. shared are the router's domains
+ * that every site may send from.
+ */
+export function describeMail(m: SiteMailOverview, shared: string[]): string[] {
 	const from = m.default_from ? `, from ${m.default_from}` : "";
 	if (m.sends_with === "") {
 		return ["jman hasn't read how this site sends mail yet."];
@@ -83,8 +86,9 @@ export function describeMail(m: SiteMailOverview): string[] {
 
 	const out = m.provider ? ` and out through ${mailName(m.provider)}` : "";
 	const text = [`Mail goes through the mail router${out}${from}.`];
-	if (r.domains?.length) {
-		text.push(`It may send from: ${r.domains.join(", ")}.`);
+	const domains = [...new Set([...(r.domains ?? []), ...shared])];
+	if (domains.length) {
+		text.push(`It may send from: ${domains.join(", ")}.`);
 	}
 	switch (r.policy) {
 		case "reject":

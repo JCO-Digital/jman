@@ -560,7 +560,7 @@ Lists the sites whose mail doesn't go through the mail router as it should: `sit
 How every live WordPress site sends mail, for the web UI. `?site=<uuid>` returns one site. It combines the latest reads with what the mail router has, and never returns recipients or messages.
 
 - `router_error`: why the router's part is missing, when it can't be reached or isn't configured. The rest is still returned.
-- `domains`: the router's sender domains: `domain`, `provider`, `active`, `verified` and how many `sites` may send from it.
+- `domains`: the router's sender domains: `domain`, `provider`, `active`, `verified`, `shared` (every site may send from it) and how many `sites` list it themselves.
 - `problems`: the same list as `/mail-check`, empty with `?site`.
 - `sites`: `site_id`, `domain`, `server_name`, `environment`, `sends_with` (`router`, `wordpress` for no mail plugin, a mail plugin's slug, or empty when the site hasn't been read), `provider`, `default_from`, `blockers` (why it needs a manual move), `problems`, `notes`, `mail_plugins`, `two_factor_plugins`, `router` (the site as the router has it: `domains`, `default_from`, `policy`, `environment`, `has_key`, `disabled`), `moved` (`replaced` and `switched_at`), `read_at`, `error`, and `senders`: each `source` and `address` found on the site and, for a site on the router, the `outcome`: `kept`, `unlisted` (not allowed, but sent as it is by the `log` policy), `default` (WordPress's own address, the default sender is used), `replaced` (with the original in Reply-To), `rejected` or `staging`.
 

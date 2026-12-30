@@ -2239,6 +2239,8 @@ export interface MailRouterDomain {
 	provider: string;
 	active: boolean;
 	verified: boolean;
+	/** Every site may send from it; `sites` counts those that list it. */
+	shared: boolean;
 	sites: number;
 }
 

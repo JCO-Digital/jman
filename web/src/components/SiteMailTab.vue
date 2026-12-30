@@ -27,6 +27,7 @@ const jobsStore = useUpdateJobsStore();
 const toast = useToastStore();
 
 const mail = ref<SiteMailOverview | null>(null);
+const sharedDomains = ref<string[]>([]);
 const routerError = ref("");
 const isLoading = ref(false);
 const error = ref("");
@@ -41,6 +42,9 @@ async function load(id: string, quiet = false) {
 		const data = await mailStore.fetchSite(id);
 		if (id !== props.site.id) return; // another site was opened meanwhile
 		mail.value = data.sites[0] ?? null;
+		sharedDomains.value = data.domains
+			.filter((d) => d.shared)
+			.map((d) => d.domain);
 		routerError.value = data.router_error ?? "";
 	} catch (e) {
 		if (id !== props.site.id) return;
@@ -184,7 +188,9 @@ const commands = computed<InfoItem[]>(() => {
 					{{ isReading ? "Reading…" : "Read again" }}
 				</button>
 			</div>
-			<p v-for="line in describeMail(mail)" :key="line">{{ line }}</p>
+			<p v-for="line in describeMail(mail, sharedDomains)" :key="line">
+				{{ line }}
+			</p>
 			<p v-if="held" class="confirm-option-warning">
 				This isn't a production site, so its mail is held. Only login
 				codes and mail to approved addresses are delivered, from the

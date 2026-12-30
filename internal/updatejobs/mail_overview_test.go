@@ -14,6 +14,7 @@ var overviewDomains = []viesti.Domain{
 	{Domain: "client.fi", Provider: "smtp2go", Active: true, Verified: true},
 	{Domain: "other.fi", Provider: "mailgun", Active: true, Verified: true},
 	{Domain: "off.fi", Provider: "mailgun", Verified: true},
+	{Domain: "shared.fi", Provider: "smtp2go", Active: true, Verified: true, Shared: true},
 }
 
 func TestMailOverviewMovedSite(t *testing.T) {
@@ -75,6 +76,7 @@ func TestMailOverviewSiteWithPlugin(t *testing.T) {
 func TestSenderOutcome(t *testing.T) {
 	for _, c := range []struct{ source, address, env, policy, want string }{
 		{"gravityforms", "a@client.fi", "production", "log", models.SenderKept},
+		{"gravityforms", "a@shared.fi", "production", "reject", models.SenderKept},
 		{"gravityforms", "a@other.fi", "production", "log", models.SenderUnlisted},
 		{"gravityforms", "a@off.fi", "production", "log", models.SenderReplaced},
 		{"gravityforms", "a@unknown.fi", "production", "log", models.SenderReplaced},
@@ -115,7 +117,7 @@ func TestMailOverviewWithoutRouter(t *testing.T) {
 	if o, err = MailOverview(id); err != nil || len(o.Sites) != 1 || o.Sites[0].SiteID != id || o.RouterError != "" {
 		t.Fatalf("one site: %+v, %v", o, err)
 	}
-	if o.Domains[2].Domain != "other.fi" || len(o.Domains) != 3 {
+	if o.Domains[2].Domain != "other.fi" || len(o.Domains) != 4 || !o.Domains[3].Shared {
 		t.Errorf("domains = %+v", o.Domains)
 	}
 }

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/viesti"
@@ -168,7 +167,7 @@ func TestMailProvision(t *testing.T) {
 		t.Fatalf("switch = %+v", r)
 	}
 	f.assertDone(t, "register", "install", "code", "enrol", "test", "enable", "deactivate mailgun")
-	if s := f.saved; s.Environment != "production" || s.DefaultFrom != `"Client, Oy" <Info@client.fi>` || !slices.Equal(s.Domains, []string{"client.fi"}) || s.Policy != "log" || !slices.Equal(s.URLs, []string{"https://client.fi"}) {
+	if s := f.saved; s.Environment != "production" || s.DefaultFrom != `"Client, Oy" <Info@client.fi>` || !slices.Equal(s.Domains, []string{"client.fi"}) || !slices.Equal(s.URLs, []string{"https://client.fi"}) {
 		t.Errorf("saved = %+v", s)
 	}
 	if m, ok := movedSite(t); !ok || !slices.Equal(m.Replaced, []string{"mailgun"}) {
@@ -187,7 +186,7 @@ func TestMailProvision(t *testing.T) {
 		t.Fatalf("second switch = %+v", r)
 	}
 	f.assertDone(t, "register", "test", "enable")
-	if s := f.saved; s.DefaultFrom != "" || s.Domains != nil || s.Policy != "" {
+	if s := f.saved; s.DefaultFrom != "" || s.Domains != nil {
 		t.Errorf("a repeated switch overwrote the router's settings: %+v", s)
 	}
 	if m, _ := movedSite(t); !slices.Equal(m.Replaced, []string{"mailgun"}) {
@@ -209,27 +208,28 @@ func TestMailProvision(t *testing.T) {
 	f.assertDone(t)
 }
 
-// A form that sends from our address must not let the site send as us.
-func TestMailProvisionReservedDomain(t *testing.T) {
+// A site copied from another client's can still have that client's address in
+// a form. It must not get to send as them.
+func TestMailProvisionDomains(t *testing.T) {
 	f := setupMailTest(t)
-	old := config.Cfg
-	t.Cleanup(func() { config.Cfg = old })
-	config.Cfg.ViestiReservedDomains = []string{"Our.fi"}
-	f.routes = append(f.routes, viesti.Domain{Domain: "our.fi", Active: true, Verified: true})
-	f.mail.Blogs[0].Senders = append(f.mail.Blogs[0].Senders, models.SiteMailSender{Source: "gravityforms", Address: "support@our.fi"})
+	f.routes = append(f.routes, viesti.Domain{Domain: "other.fi", Active: true, Verified: true},
+		viesti.Domain{Domain: "shared.fi", Active: true, Verified: true, Shared: true})
+	f.mail.Blogs[0].Senders = append(f.mail.Blogs[0].Senders, models.SiteMailSender{Source: "gravityforms", Address: "info@other.fi"},
+		models.SiteMailSender{Source: "gravityforms", Address: "form@shared.fi"})
 
 	r := runMail(t, doSwitch)
-	if r.Status != models.UpdateDone || !strings.Contains(r.Note, "mail from our.fi will get the default sender") {
+	if r.Status != models.UpdateDone || !strings.Contains(r.Note, "mail from old.fi, other.fi will get the default sender") {
 		t.Errorf("result = %+v", r)
 	}
 	if !slices.Equal(f.saved.Domains, []string{"client.fi"}) {
 		t.Errorf("domains = %v", f.saved.Domains)
 	}
 
-	// Our own sites send from it by default.
-	r = runMail(t, models.MailProvisionPayload{Action: models.MailProvisionSwitch, From: "support@our.fi"})
-	if r.Status != models.UpdateDone || !slices.Equal(f.saved.Domains, []string{"client.fi", "our.fi"}) {
-		t.Errorf("own site: %+v, domains %v", r, f.saved.Domains)
+	// The shared domain isn't listed, and what someone allowed stays.
+	f.known = &viesti.Site{ID: testSite, DefaultFrom: "info@client.fi", Domains: []string{"other.fi"}}
+	r = runMail(t, models.MailProvisionPayload{Action: models.MailProvisionSwitch, From: "client@shared.fi"})
+	if r.Status != models.UpdateDone || !strings.Contains(r.Note, "mail from client.fi, old.fi will get") || !slices.Equal(f.saved.Domains, []string{"other.fi"}) {
+		t.Errorf("shared sender: %+v, domains %v", r, f.saved.Domains)
 	}
 }
 

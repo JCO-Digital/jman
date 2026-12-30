@@ -25,13 +25,7 @@ mailctl token add jman --scope provision
 viestiRouterUrl = "https://viesti.jcore.fi"
 viestiRouterToken = "mra_..."
 viestiTestAddress = "someone@jco.fi"   # gets each move's test mail
-viestiReservedDomains = ["jco.fi"]     # the default
 ```
-
-A site only gets a reserved domain if its default sender is there. Forms on
-client sites often send from our support address; after the move that mail
-goes out from the site's default sender, with our address as Reply-To. Sites
-already in the router keep their domains.
 
 ## What a job does
 
@@ -45,9 +39,15 @@ already in the router keep their domains.
    - it's a production site and the router doesn't deliver for the domain it
      sends from. Add it with `mailctl domain route`, or use `--from`.
 2. **Register.** Creates the site in the router under its jman UUID, with its
-   URL, environment, default sender and the sender domains the router delivers
-   for. New sites get the policy `log`. When the job is repeated, a sender,
-   domains or policy changed in the router stay as they are.
+   URL, environment, default sender and that sender's domain. Every site may
+   also send from the router's shared domains (`mailctl domain set <domain>
+   --shared`). Other domains found on the site are only reported, since a
+   copied site can still have another client's address in a form: mail from
+   them gets the default sender, with the original in Reply-To. If one belongs
+   to the site, allow it with `mailctl site set <site> --domain`, which
+   replaces the site's list. New sites get the router's default policy,
+   `rewrite`. When the job is repeated, a sender, domains or policy changed in
+   the router stay as they are.
 3. **Install** the latest `jcore-viesti`, which starts in standby.
 4. **Connect.** The router gives a one-time code, valid for 15 minutes, that
    the plugin trades for its key. jman never sees the key, and removes the

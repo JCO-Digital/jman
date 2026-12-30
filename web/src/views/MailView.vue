@@ -379,7 +379,9 @@ const setFilter = (name: "show" | "with" | "env", e: Event) =>
 										}}</span
 									>
 								</td>
-								<td class="text-right">{{ d.sites }}</td>
+								<td class="text-right">
+									{{ d.shared ? "All" : d.sites }}
+								</td>
 							</tr>
 						</tbody>
 					</table>

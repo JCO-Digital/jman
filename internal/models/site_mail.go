@@ -311,7 +311,10 @@ type MailRouterDomain struct {
 	Provider string `json:"provider"`
 	Active   bool   `json:"active"`
 	Verified bool   `json:"verified"`
-	Sites    int    `json:"sites"`
+	// Shared lets every site send from it; Sites then only counts those that
+	// list it themselves.
+	Shared bool `json:"shared"`
+	Sites  int  `json:"sites"`
 }
 
 // What a site sends its mail with, besides the slugs of mail plugins.

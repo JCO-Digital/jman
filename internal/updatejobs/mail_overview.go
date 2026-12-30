@@ -37,7 +37,7 @@ func MailOverview(siteID string) (*models.MailOverview, error) {
 	}
 
 	for _, d := range domains {
-		entry := models.MailRouterDomain{Domain: d.Domain, Provider: d.Provider, Active: d.Active, Verified: d.Verified}
+		entry := models.MailRouterDomain{Domain: d.Domain, Provider: d.Provider, Active: d.Active, Verified: d.Verified, Shared: d.Shared}
 		for _, r := range state.router {
 			if slices.Contains(r.Domains, d.Domain) {
 				entry.Sites++
@@ -168,7 +168,7 @@ func senderOutcome(sender models.SiteMailSender, reg viesti.Site, domains []vies
 		return models.SenderStaging
 	case sender.Source == "wordpress" && reg.DefaultFrom != "":
 		return models.SenderDefault
-	case domain != "" && slices.Contains(reg.Domains, domain):
+	case domain != "" && (slices.Contains(reg.Domains, domain) || slices.ContainsFunc(domains, func(d viesti.Domain) bool { return d.Domain == domain && d.Shared })):
 		return models.SenderKept
 	case reg.Policy == "reject":
 		return models.SenderRejected
