@@ -120,8 +120,13 @@ func runWP(opts CliOptions, args ...string) (RunResult, error) {
 
 	if !opts.IncludePlugins {
 		fullArgs = append(fullArgs, "--skip-plugins")
-	} else if opts.PremiumUpdates {
-		fullArgs = append(fullArgs, PremiumUpdatesArg())
+	} else {
+		if opts.PremiumUpdates {
+			fullArgs = append(fullArgs, PremiumUpdatesArg())
+		}
+		if !opts.IncludeThemes {
+			fullArgs = append(fullArgs, PolylangSlugsArg())
+		}
 	}
 	if opts.EnglishMessages {
 		fullArgs = append(fullArgs, EnglishMessagesArg())
