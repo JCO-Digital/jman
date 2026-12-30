@@ -226,11 +226,6 @@ func (m *mailMove) plan(router mailRouter) (mailPlan, models.SiteMail, error) {
 	if known != nil && known.Disabled {
 		return plan, mail, notReady("the site is disabled in the mail router")
 	}
-	if known == nil {
-		// Log senders that aren't allowed at first; they are enforced once
-		// the domain lists are right.
-		plan.change.Policy = viesti.PolicyLog
-	}
 	if known == nil || known.DefaultFrom == "" || m.payload.From != "" {
 		if err := m.planSender(&plan, mail, domains, known); err != nil {
 			return plan, mail, err
@@ -265,22 +260,32 @@ func (m *mailMove) planSender(plan *mailPlan, mail models.SiteMail, routes []vie
 		return notReady("the site sends from %s, but the mail router doesn't deliver for %s; add the domain there or give another address with --from", from.Email(), from.Domain())
 	} // else the shared staging address is used
 
-	var wanted, missing []string
-	if known != nil {
-		wanted = append(wanted, known.Domains...)
+	// Only the default sender's domain is allowed by itself: a site copied
+	// from another client's can still have that client's address in a form.
+	allowed := func(domain string) bool {
+		return domain == from.Domain() || known != nil && slices.Contains(known.Domains, domain) ||
+			slices.ContainsFunc(routes, func(d viesti.Domain) bool { return d.Domain == domain && d.Shared })
 	}
-	for _, d := range append(mail.SenderDomains(), from.Domain()) {
-		if routed(d) {
-			wanted = append(wanted, d)
-		} else if d != "" {
-			missing = append(missing, d)
+	if known != nil {
+		plan.change.Domains = append(plan.change.Domains, known.Domains...)
+	}
+	shared := slices.ContainsFunc(routes, func(d viesti.Domain) bool { return d.Domain == from.Domain() && d.Shared })
+	if plan.change.DefaultFrom != "" && !shared && !slices.Contains(plan.change.Domains, from.Domain()) {
+		plan.change.Domains = append(plan.change.Domains, from.Domain())
+	}
+	slices.Sort(plan.change.Domains)
+
+	if !production {
+		return nil // everything is sent from the shared staging address
+	}
+	var replaced []string
+	for _, d := range mail.SenderDomains() {
+		if !allowed(d) {
+			replaced = append(replaced, d)
 		}
 	}
-	slices.Sort(wanted)
-	plan.change.Domains = slices.Compact(wanted)
-	slices.Sort(missing)
-	if missing = slices.Compact(missing); len(missing) > 0 {
-		plan.notes = append(plan.notes, "not delivered for by the router: "+strings.Join(missing, ", "))
+	if len(replaced) > 0 {
+		plan.notes = append(plan.notes, "mail from "+strings.Join(replaced, ", ")+" will get the default sender, unless the router allows the site to use it")
 	}
 	return nil
 }

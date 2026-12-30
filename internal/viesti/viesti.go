@@ -50,6 +50,8 @@ type Domain struct {
 	Provider string `json:"provider"`
 	Active   bool   `json:"active"`
 	Verified bool   `json:"verified"`
+	// Shared lets every site send from the domain.
+	Shared bool `json:"shared"`
 }
 
 // Site is a site as the router knows it.
@@ -82,7 +84,6 @@ type SiteChange struct {
 	Environment string   `json:"environment,omitempty"`
 	Domains     []string `json:"domains,omitempty"`
 	DefaultFrom string   `json:"default_from,omitempty"`
-	Policy      string   `json:"policy,omitempty"`
 }
 
 // PolicyLog delivers mail from a sender the site may not use, if the router
