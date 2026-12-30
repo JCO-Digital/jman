@@ -9,6 +9,7 @@ import (
 
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
+	"github.com/JCO-Digital/jman/internal/textdiff"
 	"github.com/JCO-Digital/jman/internal/viesti"
 	"github.com/JCO-Digital/jman/internal/wpcli"
 )
@@ -27,6 +28,8 @@ type fakeMail struct {
 	status  wpcli.ViestiStatus
 	fail    map[string]error
 	done    []string
+	// page answers each front page request, nil for a page that loads.
+	page func() textdiff.Page
 }
 
 func (f *fakeMail) step(name string) error { f.done = append(f.done, name); return f.fail[name] }
@@ -65,6 +68,22 @@ func setupMailTest(t *testing.T) *fakeMail {
 	t.Cleanup(func() {
 		mailRouterClient, runViesti, readViestiStatus, switchPlugins, siteEnvironment, readMailSetup = oldClient, oldRun, oldStatus, oldSwitch, oldEnv, oldRead
 	})
+	oldFetch, oldHeaders, oldTakeOut, oldWait := fetchPage, textDiffHeaders, deactivateViesti, loadRetryWait
+	t.Cleanup(func() {
+		fetchPage, textDiffHeaders, deactivateViesti, loadRetryWait = oldFetch, oldHeaders, oldTakeOut, oldWait
+	})
+	loadRetryWait = 0
+	textDiffHeaders = func(string, string) map[string]string { return nil }
+	fetchPage = func(url string, _ map[string]string) textdiff.Page {
+		if url != "https://client.fi" {
+			t.Errorf("fetched %q", url)
+		}
+		if f.page == nil {
+			return textdiff.Page{Status: 200}
+		}
+		return f.page()
+	}
+	deactivateViesti = func(models.CliSite, *[]models.WPCLICall) error { return f.step("take out") }
 	mailRouterClient = func() (mailRouter, string, error) { return f, "https://router.test", nil }
 	siteEnvironment = func(string) (models.SiteEnvironmentType, error) { return f.env, nil }
 	readMailSetup = func(models.CliSite) (models.SiteMail, error) { return f.mail, nil }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
+	"github.com/JCO-Digital/jman/internal/textdiff"
 	"github.com/JCO-Digital/jman/internal/viesti"
 	"github.com/JCO-Digital/jman/internal/wpcli"
 )
@@ -55,6 +56,7 @@ var (
 	runViesti        = wpcli.RunViesti
 	readViestiStatus = wpcli.ReadViestiStatus
 	switchPlugins    = wpcli.SwitchPlugins
+	deactivateViesti = wpcli.DeactivateViesti
 	siteEnvironment  = func(siteID string) (models.SiteEnvironmentType, error) {
 		env, err := db.GetSiteEnvironment(siteID)
 		if err != nil || env != "" {
@@ -154,6 +156,8 @@ type mailMove struct {
 	calls   []models.WPCLICall
 	code    string // the one-time code, kept out of what the job records
 	changed bool   // whether the site may have been changed
+	url     string // the site's front page
+	before  textdiff.Page
 }
 
 // mailPlan is what a move will do.
@@ -222,6 +226,16 @@ func (m *mailMove) plan(router mailRouter) (mailPlan, models.SiteMail, error) {
 		plan.replaces = append(plan.replaces, p)
 	}
 
+	if !slices.Contains(mail.Blogs[0].Plugins, wpcli.ViestiPlugin) {
+		note, err := m.checkPHP()
+		if err != nil {
+			return plan, mail, err
+		}
+		if note != "" {
+			plan.notes = append(plan.notes, note)
+		}
+	}
+
 	plan.change = viesti.SiteChange{Name: m.site.Name, URLs: []string{mail.Blogs[0].URL}, Environment: string(env)}
 	if known != nil && known.Disabled {
 		return plan, mail, notReady("the site is disabled in the mail router")
@@ -239,6 +253,14 @@ func (m *mailMove) plan(router mailRouter) (mailPlan, models.SiteMail, error) {
 				plan.notes = append(plan.notes, n)
 			}
 		}
+	}
+	m.url = mail.Blogs[0].URL
+	note, err := m.checkLoads()
+	if err != nil {
+		return plan, mail, err
+	}
+	if note != "" {
+		plan.notes = append(plan.notes, note)
 	}
 	for _, n := range mail.Notes() {
 		if n != "several mail plugins" {
@@ -324,7 +346,18 @@ func (m *mailMove) toRouter() (string, error) {
 			err = errors.New("WP-CLI did not report a successful install")
 		}
 		if err != nil {
-			return "", fmt.Errorf("can't install %s; nothing else was changed: %w", wpcli.ViestiPlugin, err)
+			err = fmt.Errorf("can't install %s; nothing else was changed: %w", wpcli.ViestiPlugin, err)
+		}
+		// Even a failed install can leave the plugin active.
+		if loadErr := m.stillLoads(); loadErr != nil {
+			loadErr = m.takeOut(loadErr)
+			if err != nil {
+				return "", fmt.Errorf("%w. Then %v", err, loadErr)
+			}
+			return "", fmt.Errorf("%w. It sends mail as before", loadErr)
+		}
+		if err != nil {
+			return "", err
 		}
 	}
 	status, err := readViestiStatus(m.site, &m.calls)
@@ -352,10 +385,22 @@ func (m *mailMove) toRouter() (string, error) {
 		if status.Enabled && len(plan.replaces) == 0 {
 			return "", err // it already sent through the router; leave it
 		}
-		if undoErr := m.restore(plan.replaces); undoErr != nil {
+		if undoErr := m.restore(plan.replaces, true); undoErr != nil {
 			return "", fmt.Errorf("%w. Going back failed too, so check the site now: %v", err, undoErr)
 		}
 		return "", fmt.Errorf("%w. The site sends mail as before", err)
+	}
+	if err := m.stillLoads(); err != nil {
+		if status.Enabled && len(plan.replaces) == 0 {
+			// It already sent through the router, so this run isn't what
+			// broke it, and there is no old plugin to go back to.
+			return "", fmt.Errorf("%w. It already sent through the router and was left like that; check the site now", err)
+		}
+		err = m.takeOut(err)
+		if undoErr := m.restore(plan.replaces, false); undoErr != nil {
+			return "", fmt.Errorf("%w. Going back to the old mail plugin failed, so check the site now: %v", err, undoErr)
+		}
+		return "", fmt.Errorf("%w. It sends mail as before", err)
 	}
 	return "Sends through the router: " + plan.String(), nil
 }
@@ -402,13 +447,17 @@ func (m *mailMove) enable(replaces []string) error {
 }
 
 // restore activates the old plugins again and puts jcore-viesti in standby.
-// The old plugins come first, so the site always has a way to send.
-func (m *mailMove) restore(plugins []string) error {
+// The old plugins come first, so the site always has a way to send. An
+// inactive jcore-viesti sends nothing and has no commands, so it stays as it
+// is.
+func (m *mailMove) restore(plugins []string, active bool) error {
 	if err := switchPlugins(m.site, "activate", plugins, &m.calls); err != nil {
 		return fmt.Errorf("can't activate %s: %w", strings.Join(plugins, " and "), err)
 	}
-	if _, err := runViesti(m.site, &m.calls, "disable"); err != nil {
-		return fmt.Errorf("can't turn off sending through the router: %w", err)
+	if active {
+		if _, err := runViesti(m.site, &m.calls, "disable"); err != nil {
+			return fmt.Errorf("can't turn off sending through the router: %w", err)
+		}
 	}
 	return db.DeleteSiteMailRouter(m.site.ID)
 }
@@ -422,8 +471,13 @@ func (m *mailMove) rollback() (string, error) {
 	if !ok {
 		return "", notReady("jman didn't move this site to the mail router, so it doesn't know what to go back to")
 	}
+	mail, err := m.readMail()
+	if err != nil {
+		return "", fmt.Errorf("can't read how the site sends mail: %w", err)
+	}
+	active := slices.ContainsFunc(mail.Blogs, func(b models.SiteMailBlog) bool { return slices.Contains(b.Plugins, wpcli.ViestiPlugin) })
 	m.changed = true
-	if err := m.restore(moved.Replaced); err != nil {
+	if err := m.restore(moved.Replaced, active); err != nil {
 		return "", err
 	}
 	return "Sends mail with " + cmp.Or(strings.Join(moved.Replaced, ", "), "WordPress") + " again", nil

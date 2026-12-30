@@ -17,6 +17,10 @@ const ViestiPlugin = "jcore-viesti"
 // ViestiPluginURL is the ZIP of its latest release.
 const ViestiPluginURL = "https://github.com/JCO-Digital/jcore-viesti/releases/latest/download/jcore-viesti.zip"
 
+// ViestiMinPHP is the oldest PHP the plugin runs on. Its header says the
+// same, but WP-CLI compares that with its own PHP, not the website's.
+const ViestiMinPHP = "8.2"
+
 // ViestiStatus is what `wp jcore-viesti status` reports.
 type ViestiStatus struct {
 	Enabled         bool   `json:"enabled"`
@@ -72,6 +76,14 @@ func ParseViestiStatus(output string) (ViestiStatus, error) {
 		return s, nil
 	}
 	return ViestiStatus{}, errors.New("the site gave no status of " + ViestiPlugin)
+}
+
+// DeactivateViesti deactivates the plugin without loading any plugin or
+// theme, so it also works when the plugin itself breaks the site.
+func DeactivateViesti(site models.CliSite, rec *[]models.WPCLICall) error {
+	_, err := RunWP(CliOptions{SiteID: site.ID, SSH: site.SSH, Path: site.Path, EnglishMessages: true, Timeout: viestiTimeout, Record: rec},
+		"plugin", "deactivate", ViestiPlugin)
+	return err
 }
 
 // SwitchPlugins activates or deactivates plugins on a single site.
