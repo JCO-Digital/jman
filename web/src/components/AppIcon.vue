@@ -13,6 +13,7 @@ import IconExternalLink from "./icons/IconExternalLink.vue";
 import IconEye from "./icons/IconEye.vue";
 import IconEyeOff from "./icons/IconEyeOff.vue";
 import IconLock from "./icons/IconLock.vue";
+import IconMail from "./icons/IconMail.vue";
 import IconMenu from "./icons/IconMenu.vue";
 import IconNote from "./icons/IconNote.vue";
 import IconOrganization from "./icons/IconOrganization.vue";
@@ -55,6 +56,7 @@ const iconMap: Record<string, Component> = {
 	"eye-off": IconEyeOff,
 	"external-link": IconExternalLink,
 	lock: IconLock,
+	mail: IconMail,
 	menu: IconMenu,
 	note: IconNote,
 	organization: IconOrganization,

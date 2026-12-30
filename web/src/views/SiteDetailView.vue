@@ -36,6 +36,7 @@ import VulnerabilityList from "../components/VulnerabilityList.vue";
 import BackportRuleModal from "../components/BackportRuleModal.vue";
 import SiteTextDiffCard from "../components/SiteTextDiffCard.vue";
 import SiteEnvironmentsTab from "../components/SiteEnvironmentsTab.vue";
+import SiteMailTab from "../components/SiteMailTab.vue";
 import SiteEnvironmentModal from "../components/SiteEnvironmentModal.vue";
 import {
 	environmentGroup,
@@ -963,6 +964,7 @@ type Tab =
 	| "updates"
 	| "environments"
 	| "users"
+	| "mail"
 	| "traffic"
 	| "ledger";
 
@@ -996,7 +998,10 @@ const tabs = computed<RouteTab[]>(() => {
 		});
 	}
 	if (s?.is_wordpress) {
-		list.push({ key: "users", label: "Users", to: to("users") });
+		list.push(
+			{ key: "users", label: "Users", to: to("users") },
+			{ key: "mail", label: "Mail", to: to("mail") },
+		);
 	}
 	list.push(
 		{ key: "traffic", label: "Traffic", to: to("traffic") },
@@ -2122,6 +2127,9 @@ const unlinkOrganization = async () => {
 			</template>
 			<template v-if="activeTab === 'users'">
 				<SiteUsersCard v-if="site.is_wordpress" :site="site" />
+			</template>
+			<template v-if="activeTab === 'mail'">
+				<SiteMailTab v-if="site.is_wordpress" :site="site" />
 			</template>
 			<template v-if="activeTab === 'traffic'">
 				<SiteTrafficCard v-if="site.has_agent" :site-id="site.id" />

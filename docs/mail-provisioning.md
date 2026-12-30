@@ -83,3 +83,13 @@ A site that is registered but not moved, or was rolled back, sends with its
 old plugin and isn't reported. The check changes nothing. It's off when the
 router isn't configured. `jman mail check` shows the same list, using each
 site's latest read.
+
+## In the web UI
+
+The Mail page shows what every site sends its mail with, the daily check's
+problems and the router's domains. A site's Mail tab explains how its mail is
+sent, what the router does with each sender address found on it, and the
+`jman mail` commands to use. Both only read (`GET /api/mail-overview`); "Read
+again" on the tab queues a new read of the site. `senderOutcome` in
+`internal/updatejobs/mail_overview.go` repeats the router's sender rules, so
+change it with them.

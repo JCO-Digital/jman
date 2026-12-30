@@ -137,6 +137,11 @@ func loadMailState() (*mailState, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newMailState(listed)
+}
+
+// newMailState adds what jman knows to the router's list.
+func newMailState(listed []viesti.Site) (*mailState, error) {
 	s := &mailState{router: map[string]viesti.Site{}, sites: map[string]models.ManagedSite{}}
 	for _, site := range listed {
 		if site.Kind == viesti.KindSite {
@@ -220,6 +225,24 @@ func (s *mailState) problems() []models.SiteMailProblem {
 	return list
 }
 
+// usesRouter reports whether the site should send through the router: jman
+// moved it, or its plugin was turned on by hand.
+func (s *mailState) usesRouter(id string) bool {
+	if _, moved := s.moved[id]; moved {
+		return true
+	}
+	mail := s.mail[id].Mail
+	return mail != nil && slices.ContainsFunc(mail.Blogs, func(b models.SiteMailBlog) bool { return b.Viesti != nil && b.Viesti.Enabled })
+}
+
+// environment is the one set in jman, else the provider's.
+func (s *mailState) environment(id string) string {
+	if env := s.environments[id]; env != "" {
+		return env
+	}
+	return string(s.sites[id].Environment)
+}
+
 func (s *mailState) siteProblems(id string) []string {
 	reg, registered := s.router[id]
 	site, live := s.sites[id]
@@ -238,8 +261,7 @@ func (s *mailState) siteProblems(id string) []string {
 	}
 	// A site that was only registered, or was rolled back, stays in the
 	// router but sends with its old plugin. That's fine.
-	_, moved := s.moved[id]
-	if !moved && !slices.ContainsFunc(blogs, func(b models.SiteMailBlog) bool { return b.Viesti != nil && b.Viesti.Enabled }) {
+	if !s.usesRouter(id) {
 		return nil
 	}
 
@@ -258,11 +280,7 @@ func (s *mailState) siteProblems(id string) []string {
 		if !reg.HasKey {
 			add("has no working key in the mail router")
 		}
-		env := s.environments[id]
-		if env == "" {
-			env = string(site.Environment)
-		}
-		if env != "" && env != reg.Environment {
+		if env := s.environment(id); env != "" && env != reg.Environment {
 			add("is %s in jman but %s in the mail router", env, reg.Environment)
 		}
 	}

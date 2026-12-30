@@ -2183,3 +2183,68 @@ export interface PagingPage {
 	created_by: string;
 	notifications?: PageNotification[];
 }
+
+// ---------------------------------------------------------------------------
+// How sites send mail: GET /mail-overview (docs/API_SPECS.md).
+// ---------------------------------------------------------------------------
+
+/** What the mail router does with mail from a sender found on a site. */
+export type MailSenderOutcome =
+	| "kept"
+	| "unlisted"
+	| "default"
+	| "replaced"
+	| "rejected"
+	| "staging";
+
+export interface SiteMailSenderUse {
+	source: string;
+	address: string;
+	outcome?: MailSenderOutcome;
+}
+
+export interface SiteMailRouterState {
+	domains: string[] | null;
+	default_from: string;
+	policy: string;
+	environment: string;
+	has_key: boolean;
+	disabled: boolean;
+}
+
+export interface SiteMailOverview {
+	site_id: string;
+	domain: string;
+	server_name?: string;
+	environment: string;
+	/** "router", "wordpress", a mail plugin's slug, or "" when not read. */
+	sends_with: string;
+	provider?: string;
+	default_from?: string;
+	/** Why the site needs a manual move to the router. */
+	blockers?: string[];
+	problems?: string[];
+	notes?: string[];
+	mail_plugins?: string[];
+	two_factor_plugins?: string[];
+	senders?: SiteMailSenderUse[];
+	router?: SiteMailRouterState;
+	moved?: { replaced: string[] | null; switched_at: string };
+	read_at: string | null;
+	error?: string;
+}
+
+export interface MailRouterDomain {
+	domain: string;
+	provider: string;
+	active: boolean;
+	verified: boolean;
+	sites: number;
+}
+
+export interface MailOverview {
+	router_error?: string;
+	domains: MailRouterDomain[];
+	sites: SiteMailOverview[];
+	problems: { site_id: string; name: string; problems: string[] }[];
+}
