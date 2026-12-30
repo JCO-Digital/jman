@@ -232,6 +232,14 @@ func (m *mailMove) plan(router mailRouter) (mailPlan, models.SiteMail, error) {
 		}
 	} // else someone may have tuned it in the router, so it stays
 
+	// Only a warning: a new copy may be moved before its DNS changes.
+	if env == models.SiteEnvironmentProduction {
+		for _, n := range []string{sameDomainNote(m.site.ID), liveCopyNote(m.site.ID, time.Now())} {
+			if n != "" {
+				plan.notes = append(plan.notes, n)
+			}
+		}
+	}
 	for _, n := range mail.Notes() {
 		if n != "several mail plugins" {
 			plan.notes = append(plan.notes, n)

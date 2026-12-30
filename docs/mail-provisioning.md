@@ -38,6 +38,13 @@ viestiTestAddress = "someone@jco.fi"   # gets each move's test mail
      is active (move those by hand);
    - it's a production site and the router doesn't deliver for the domain it
      sends from. Add it with `mailctl domain route`, or use `--from`.
+   For a production site it also warns when the domain seems to lead to another
+   copy: the site's uptime check passes, but jman-agent never sees it arrive
+   (`docs/probe-seen.md`). That's normal for a new copy whose DNS hasn't
+   changed yet, so it doesn't stop the job. Without jman-agent, or with the
+   uptime check paused, it says that it can't tell. Then look up where the
+   domain leads before moving the site. It also warns if jman has another site
+   with the same domain.
 2. **Register.** Creates the site in the router under its jman UUID, with its
    URL, environment, default sender and that sender's domain. Every site may
    also send from the router's shared domains (`mailctl domain set <domain>
