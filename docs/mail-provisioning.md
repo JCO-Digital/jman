@@ -25,13 +25,7 @@ mailctl token add jman --scope provision
 viestiRouterUrl = "https://viesti.jcore.fi"
 viestiRouterToken = "mra_..."
 viestiTestAddress = "someone@jco.fi"   # gets each move's test mail
-viestiReservedDomains = ["jco.fi"]     # the default
 ```
-
-A site only gets a reserved domain if its default sender is there. Forms on
-client sites often send from our support address; after the move that mail
-goes out from the site's default sender, with our address as Reply-To. Sites
-already in the router keep their domains.
 
 ## What a job does
 

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/viesti"
@@ -207,30 +206,6 @@ func TestMailProvision(t *testing.T) {
 		t.Errorf("second rollback = %+v", r)
 	}
 	f.assertDone(t)
-}
-
-// A form that sends from our address must not let the site send as us.
-func TestMailProvisionReservedDomain(t *testing.T) {
-	f := setupMailTest(t)
-	old := config.Cfg
-	t.Cleanup(func() { config.Cfg = old })
-	config.Cfg.ViestiReservedDomains = []string{"Our.fi"}
-	f.routes = append(f.routes, viesti.Domain{Domain: "our.fi", Active: true, Verified: true})
-	f.mail.Blogs[0].Senders = append(f.mail.Blogs[0].Senders, models.SiteMailSender{Source: "gravityforms", Address: "support@our.fi"})
-
-	r := runMail(t, doSwitch)
-	if r.Status != models.UpdateDone || !strings.Contains(r.Note, "mail from our.fi will get the default sender") {
-		t.Errorf("result = %+v", r)
-	}
-	if !slices.Equal(f.saved.Domains, []string{"client.fi"}) {
-		t.Errorf("domains = %v", f.saved.Domains)
-	}
-
-	// Our own sites send from it by default.
-	r = runMail(t, models.MailProvisionPayload{Action: models.MailProvisionSwitch, From: "support@our.fi"})
-	if r.Status != models.UpdateDone || !slices.Equal(f.saved.Domains, []string{"client.fi", "our.fi"}) {
-		t.Errorf("own site: %+v, domains %v", r, f.saved.Domains)
-	}
 }
 
 // Whatever fails, the old plugin must be the one sending in the end.

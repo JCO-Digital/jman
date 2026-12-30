@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/JCO-Digital/jman/internal/config"
 	"github.com/JCO-Digital/jman/internal/db"
 	"github.com/JCO-Digital/jman/internal/models"
 	"github.com/JCO-Digital/jman/internal/viesti"
@@ -266,14 +265,12 @@ func (m *mailMove) planSender(plan *mailPlan, mail models.SiteMail, routes []vie
 		return notReady("the site sends from %s, but the mail router doesn't deliver for %s; add the domain there or give another address with --from", from.Email(), from.Domain())
 	} // else the shared staging address is used
 
-	var wanted, missing, reserved []string
+	var wanted, missing []string
 	if known != nil {
 		wanted = append(wanted, known.Domains...)
 	}
 	for _, d := range append(mail.SenderDomains(), from.Domain()) {
-		if d != from.Domain() && reservedDomain(d) {
-			reserved = append(reserved, d)
-		} else if routed(d) {
+		if routed(d) {
 			wanted = append(wanted, d)
 		} else if d != "" {
 			missing = append(missing, d)
@@ -285,19 +282,7 @@ func (m *mailMove) planSender(plan *mailPlan, mail models.SiteMail, routes []vie
 	if missing = slices.Compact(missing); len(missing) > 0 {
 		plan.notes = append(plan.notes, "not delivered for by the router: "+strings.Join(missing, ", "))
 	}
-	slices.Sort(reserved)
-	if reserved = slices.Compact(reserved); len(reserved) > 0 {
-		plan.notes = append(plan.notes, "mail from "+strings.Join(reserved, ", ")+" will get the default sender")
-	}
 	return nil
-}
-
-// reservedDomain reports whether a domain is our own. A site only gets it for
-// its default sender, not because a form happens to send from it.
-func reservedDomain(domain string) bool {
-	return slices.ContainsFunc(config.Cfg.ViestiReservedDomains, func(d string) bool {
-		return strings.EqualFold(strings.TrimSpace(d), domain)
-	})
 }
 
 func (m *mailMove) toRouter() (string, error) {
