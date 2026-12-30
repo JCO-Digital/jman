@@ -300,6 +300,7 @@ func RegisterHandlers(mux *http.ServeMux, version string, usersCfg config.UsersC
 	// How sites send mail, to prepare moving them to the mail router.
 	mux.Handle("GET /api/mail-inventory", basic(MailInventoryHandler))
 	mux.Handle("POST /api/mail-inventory", execute(ReadMailInventoryHandler))
+	mux.Handle("GET /api/mail-overview", basic(MailOverviewHandler))
 	mux.Handle("GET /api/mail-check", basic(MailCheckHandler))
 	mux.Handle("POST /api/mail-provision", execute(MailProvisionHandler))
 	// Updating a plugin from a ZIP on many sites: stage the ZIP, then queue.

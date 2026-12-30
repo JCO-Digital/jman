@@ -1079,6 +1079,16 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 		return job;
 	}
 
+	/** Queues reading how a site sends mail. It changes nothing on the site. */
+	async function enqueueMailRead(siteId: string): Promise<void> {
+		const { jobs: created } = await postJobs<{ jobs: UpdateJob[] }>(
+			"/mail-inventory",
+			{ sites: [siteId] },
+		);
+		merge(created);
+		schedulePoll();
+	}
+
 	/**
 	 * Queues creating a WordPress user. jman-api keeps the password in
 	 * memory until the job runs; the job itself never holds it.
@@ -1175,6 +1185,7 @@ export const useUpdateJobsStore = defineStore("updateJobs", () => {
 		fetchZipSourceSites,
 		enqueueZipUpdate,
 		enqueueCore,
+		enqueueMailRead,
 		enqueueUserCreate,
 		enqueueUserDelete,
 		setPriority,

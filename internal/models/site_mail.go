@@ -293,3 +293,81 @@ type SiteMailProblem struct {
 	Name     string   `json:"name"`
 	Problems []string `json:"problems"`
 }
+
+// MailOverview is how every site sends mail, for the web UI. RouterError is
+// why the mail router's part is missing, "" when it isn't.
+type MailOverview struct {
+	RouterError string             `json:"router_error,omitempty"`
+	Domains     []MailRouterDomain `json:"domains"`
+	Sites       []SiteMailOverview `json:"sites"`
+	// Problems is the daily check's list, empty when one site is asked for.
+	Problems []SiteMailProblem `json:"problems"`
+}
+
+// MailRouterDomain is a sender domain the router delivers for. Sites counts
+// the sites that may send from it.
+type MailRouterDomain struct {
+	Domain   string `json:"domain"`
+	Provider string `json:"provider"`
+	Active   bool   `json:"active"`
+	Verified bool   `json:"verified"`
+	Sites    int    `json:"sites"`
+}
+
+// What a site sends its mail with, besides the slugs of mail plugins.
+const (
+	SendsWithRouter    = "router"
+	SendsWithWordPress = "wordpress" // no mail plugin that works
+)
+
+// SiteMailOverview is how one site sends mail.
+type SiteMailOverview struct {
+	SiteID      string `json:"site_id"`
+	Domain      string `json:"domain"`
+	ServerName  string `json:"server_name,omitempty"`
+	Environment string `json:"environment"`
+	// SendsWith is SendsWithRouter, SendsWithWordPress or a mail plugin's
+	// slug; "" when the site hasn't been read.
+	SendsWith string `json:"sends_with"`
+	// Provider delivers the default sender's mail, "" when it isn't known.
+	Provider    string `json:"provider,omitempty"`
+	DefaultFrom string `json:"default_from,omitempty"`
+	// Blockers is why the site needs a manual move to the router.
+	Blockers         []string             `json:"blockers,omitempty"`
+	Problems         []string             `json:"problems,omitempty"`
+	Notes            []string             `json:"notes,omitempty"`
+	MailPlugins      []string             `json:"mail_plugins,omitempty"`
+	TwoFactorPlugins []string             `json:"two_factor_plugins,omitempty"`
+	Senders          []SiteMailSenderUse  `json:"senders,omitempty"`
+	Router           *SiteMailRouterState `json:"router,omitempty"`
+	Moved            *SiteMailRouter      `json:"moved,omitempty"`
+	ReadAt           *time.Time           `json:"read_at"`
+	Error            string               `json:"error,omitempty"`
+}
+
+// SiteMailRouterState is a site as the mail router has it.
+type SiteMailRouterState struct {
+	Domains     []string `json:"domains"`
+	DefaultFrom string   `json:"default_from"`
+	Policy      string   `json:"policy"`
+	Environment string   `json:"environment"`
+	HasKey      bool     `json:"has_key"`
+	Disabled    bool     `json:"disabled"`
+}
+
+// SiteMailSenderUse is a sender found on a site, and what the router does
+// with it (Sender* below; "" for a site that doesn't use the router).
+type SiteMailSenderUse struct {
+	Source  string `json:"source"`
+	Address string `json:"address"`
+	Outcome string `json:"outcome,omitempty"`
+}
+
+const (
+	SenderKept     = "kept"     // an allowed domain
+	SenderUnlisted = "unlisted" // not allowed, but sent as it is in log mode
+	SenderDefault  = "default"  // WordPress's made-up address; the default is used
+	SenderReplaced = "replaced" // the default is used, with this as Reply-To
+	SenderRejected = "rejected" // refused by the site's policy
+	SenderStaging  = "staging"  // the shared staging address is used
+)

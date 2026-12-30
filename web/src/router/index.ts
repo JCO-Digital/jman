@@ -133,7 +133,7 @@ const router = createRouter({
 		},
 		{
 			// /site/<id>[/<tab>]: the overview is the default and left out.
-			path: "/site/:id/:tab(updates|environments|users|traffic|ledger)?",
+			path: "/site/:id/:tab(updates|environments|users|mail|traffic|ledger)?",
 			name: "site-detail",
 			meta: { nav: "sites", title: "Site" },
 			component: () => import("../views/SiteDetailView.vue"),
@@ -153,6 +153,12 @@ const router = createRouter({
 			component: () => import("../views/UsersView.vue"),
 		},
 		legacyPaging("/users", "users"),
+		{
+			path: "/mail",
+			name: "mail",
+			meta: { nav: "mail", width: "wide" },
+			component: () => import("../views/MailView.vue"),
+		},
 		{
 			path: "/plugin/:name",
 			name: "plugin-detail",

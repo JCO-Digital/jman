@@ -8,6 +8,7 @@ export type NavKey =
 	| "plugins"
 	| "updates"
 	| "users"
+	| "mail"
 	| "monitoring"
 	| "incidents"
 	| "tasks"
@@ -63,6 +64,7 @@ export const navGroups: NavGroup[] = [
 				icon: "check",
 			},
 			{ key: "users", label: "Users", to: "/users", icon: "users" },
+			{ key: "mail", label: "Mail", to: "/mail", icon: "mail" },
 			{
 				key: "monitoring",
 				label: "Monitoring",
