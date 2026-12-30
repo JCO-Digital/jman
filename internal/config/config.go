@@ -198,6 +198,10 @@ type AppConfig struct {
 	ViestiRouterURL   string `toml:"viestiRouterUrl" mapstructure:"viestiRouterUrl"`
 	ViestiRouterToken string `toml:"viestiRouterToken" mapstructure:"viestiRouterToken"`
 	ViestiTestAddress string `toml:"viestiTestAddress" mapstructure:"viestiTestAddress"`
+	// ViestiReservedDomains are our own domains, which a site may only send
+	// from if its default sender is there. Forms on client sites often send
+	// from our support address, and would otherwise get the domain too.
+	ViestiReservedDomains []string `toml:"viestiReservedDomains" mapstructure:"viestiReservedDomains"`
 
 	// PluginZipURLPrefixes are the URLs jman-api may download plugin ZIPs
 	// from for ZIP updates (POST /api/plugin-zips), as URL prefixes, e.g.
@@ -353,6 +357,7 @@ func loadConfig() error {
 	viper.SetDefault("vulnDueHighDays", 7)
 	viper.SetDefault("vulnDueMediumDays", 14)
 	viper.SetDefault("vulnDueLowDays", 30)
+	viper.SetDefault("viestiReservedDomains", []string{"jco.fi"})
 	viper.SetDefault("knockdPorts", "")
 	viper.SetDefault("knockdTimeout", 60)
 	// Default to trusting proxy headers only from loopback, the common case
@@ -443,6 +448,7 @@ func loadConfig() error {
 		"viestiRouterUrl":                   "VIESTIROUTERURL",
 		"viestiRouterToken":                 "VIESTIROUTERTOKEN",
 		"viestiTestAddress":                 "VIESTITESTADDRESS",
+		"viestiReservedDomains":             "VIESTIRESERVEDDOMAINS",
 		"pluginZipUrlPrefixes":              "PLUGINZIPURLPREFIXES",
 		"aiEnabled":                         "AIENABLED",
 		"aiZdrConfirmed":                    "AIZDRCONFIRMED",
