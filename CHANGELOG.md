@@ -1,5 +1,17 @@
 # Changelog
 
+## 7.68.0 (2026-12-30)
+
+#### Features
+
+- mail: only let a moved site use its own and shared domains (d201289)
+- ui: show how sites send mail (3c48e48)
+- mail: don't let moved sites send from our own domain (30ba833)
+
+#### Misc
+
+- Revert "feat(mail): don't let moved sites send from our own domain" (3e7eb12)
+
 ## 7.67.0 (2026-12-29)
 
 #### Features
