@@ -156,14 +156,18 @@ func parseCLIInfoPHPVersion(output string) (string, error) {
 }
 
 // resetRewriteRulesPHP deletes the cached rewrite rules of the site, or of
-// every site of a multisite network.
-const resetRewriteRulesPHP = `if (is_multisite()) { foreach (get_sites(['fields' => 'ids', 'number' => 0]) as $id) { switch_to_blog($id); delete_option('rewrite_rules'); restore_current_blog(); } } else { delete_option('rewrite_rules'); }`
+// every site of a multisite network. Polylang Pro's cached URL slugs go
+// first, as the rules are built from them and an incomplete list would
+// only be built in again (see polylangSlugsPHP). With an object cache a
+// transient's old row can be left in the options table, so that goes too.
+const resetRewriteRulesPHP = `$reset = function () { delete_transient('pll_translated_slugs'); delete_option('_transient_pll_translated_slugs'); delete_option('rewrite_rules'); }; ` +
+	`if (is_multisite()) { foreach (get_sites(['fields' => 'ids', 'number' => 0]) as $id) { switch_to_blog($id); $reset(); restore_current_blog(); } } else { $reset(); }`
 
 // ResetRewriteRules deletes a site's cached rewrite rules (on every site
-// of a multisite network), which WordPress rebuilds on the next page load,
-// as re-saving Settings → Permalinks does. A plugin update doesn't run the
-// plugin's activation hook, so routes it adds or changes stay missing until
-// the rules are rebuilt: URLs that 404.
+// of a multisite network) and Polylang Pro's cached URL slugs, which are
+// rebuilt on the next page load, as re-saving Settings → Permalinks does.
+// A plugin update doesn't run the plugin's activation hook, so routes it
+// adds or changes stay missing until the rules are rebuilt: URLs that 404.
 //
 // Deleting rather than `wp rewrite flush` lets the rules be rebuilt in a
 // real web request: a flush from wp-cli would need every plugin and the
